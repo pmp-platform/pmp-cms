@@ -1,0 +1,29 @@
+# Storage Configuration Example
+# Use with: cargo run -- --storage-config examples/storage-config.yaml serve
+# Or set environment variable: STORAGE_CONFIG=examples/storage-config.yaml
+
+# Default storage to use when no specific storage is requested
+default_storage: primary
+
+# List of available storage backends
+storages:
+  # In-memory storage for development/testing
+  - id: primary
+    name: Primary Storage
+    storage_type: memory
+
+  # Filesystem storage for persistent data
+  - id: filesystem
+    name: Filesystem Storage
+    storage_type: filesystem
+    connection: ./data/storage
+    options:
+      pretty_print: true
+
+  # PostgreSQL storage (when implemented)
+  # - id: postgres
+  #   name: PostgreSQL Storage
+  #   storage_type: postgres
+  #   connection: postgres://user:password@localhost/pmp_cms
+  #   options:
+  #     pool_size: 10

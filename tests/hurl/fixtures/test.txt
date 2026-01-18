@@ -1,0 +1,2 @@
+This is a test file for integration testing.
+It contains sample text content for upload testing.

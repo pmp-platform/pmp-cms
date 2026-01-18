@@ -1,0 +1,85 @@
+# Example tenant for PMP-CMS
+# Import with: cargo run -- run --import resources/examples
+
+tenants:
+  - external_id: demo
+    name: Demo Tenant
+    description: A demo tenant for testing
+
+    environments:
+      - external_id: dev
+        name: Development
+        description: Development environment
+      - external_id: prod
+        name: Production
+        description: Production environment
+
+    tags:
+      - external_id: featured
+        name: Featured
+      - external_id: new
+        name: New
+
+    categories:
+      - external_id: general
+        name: General
+        description: General content
+        environments: [dev, prod]
+      - external_id: announcements
+        name: Announcements
+        description: Important announcements
+        environments: [dev, prod]
+
+    entity_types:
+      - external_id: article
+        name: Article
+        description: Standard article format
+        schema:
+          type: object
+          properties:
+            title:
+              type: string
+              maxLength: 200
+            body:
+              type: string
+            author:
+              type: string
+          required: [title, body]
+        environments: [dev, prod]
+
+      - external_id: page
+        name: Page
+        description: Static page content
+        schema:
+          type: object
+          properties:
+            title:
+              type: string
+            content:
+              type: string
+            slug:
+              type: string
+          required: [title, content]
+        environments: [dev, prod]
+
+    entities:
+      - external_id: welcome
+        entity_type: article
+        data:
+          title: Welcome to PMP-CMS
+          body: This is your first article. Edit or delete it to get started.
+          author: Admin
+        status: published
+        categories: [general]
+        tags: [featured]
+        environments: [dev, prod]
+
+      - external_id: about
+        entity_type: page
+        data:
+          title: About Us
+          content: Learn more about our organization.
+          slug: about
+        status: published
+        categories: [general]
+        environments: [prod]

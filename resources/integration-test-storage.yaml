@@ -1,0 +1,6 @@
+default_storage: filesystem
+storages:
+  - id: filesystem
+    name: Filesystem Storage
+    storage_type: filesystem
+    connection: /app/data

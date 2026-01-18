@@ -1,0 +1,107 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: pmp-cms-postgres
+    environment:
+      POSTGRES_USER: pmp
+      POSTGRES_PASSWORD: pmp_secret
+      POSTGRES_DB: pmp_cms
+    ports:
+      - "5431:5432"
+    volumes:
+      - pmp_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pmp -d pmp_cms"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - default
+      - postgres
+      - test
+      - integration
+
+  postgres-test:
+    image: postgres:15-alpine
+    container_name: pmp-cms-postgres-test
+    environment:
+      POSTGRES_USER: pmp_test
+      POSTGRES_PASSWORD: pmp_test_secret
+      POSTGRES_DB: pmp_cms_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pmp_test -d pmp_cms_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - test
+      - integration
+      - load-tests
+
+  # Application service for integration/load testing
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pmp-cms-app
+    environment:
+      SERVER_HOST: "0.0.0.0"
+      SERVER_PORT: "3000"
+      STORAGE_CONFIG: /app/resources/integration-test-storage.yaml
+      STORAGE_PATH: /app/data
+      DATABASE_URL: postgres://pmp_test:pmp_test_secret@postgres-test:5432/pmp_cms_test
+      JWT_SECRET: integration-test-secret-key-12345
+      RUST_LOG: info
+      RATE_LIMIT_RPS: "1000"
+      RATE_LIMIT_BURST: "500"
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    profiles:
+      - integration
+      - load-tests
+
+  # Hurl test runner
+  hurl:
+    image: ghcr.io/orange-opensource/hurl:latest
+    container_name: pmp-cms-hurl
+    working_dir: /tests
+    volumes:
+      - ./tests/hurl:/tests
+    environment:
+      HURL_BASE_URL: http://app:3000
+    depends_on:
+      app:
+        condition: service_healthy
+    profiles:
+      - integration
+    # Default command runs all tests
+    command: ["--test", "--glob", "**/*.hurl", "--variable", "base_url=http://app:3000"]
+
+  # k6 load test runner
+  k6:
+    image: grafana/k6:latest
+    container_name: pmp-cms-k6
+    working_dir: /tests
+    volumes:
+      - ./tests/load:/tests
+    environment:
+      BASE_URL: http://app:3000
+    depends_on:
+      app:
+        condition: service_healthy
+    profiles:
+      - load-tests
+    # Default command runs quick test
+    command: ["run", "/tests/quick-test.js"]
+
+volumes:
+  pmp_postgres_data:

@@ -1,0 +1,4 @@
+This is a larger test file for integration testing that exceeds 100 bytes.
+It contains multiple lines of text to ensure the file size is large enough.
+This should trigger the file size validation when uploaded to an attachment type with a small max_file_size limit.
+Adding more content to make absolutely sure we exceed the limit significantly.

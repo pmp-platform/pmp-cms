@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PMP-CMS Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <style>
+        .nav-item.active { background-color: rgb(59 130 246); color: white; }
+        .nav-item:hover:not(.active) { background-color: rgb(243 244 246); }
+        .modal { display: none; }
+        .modal.show { display: flex; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- Login Screen -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center">
+        <div class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
+            <div class="text-center mb-8">
+                <h1 class="text-2xl font-bold text-gray-800">PMP-CMS</h1>
+                <p class="text-gray-600 mt-2">Sign in to continue</p>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Tenant</label>
+                    <input type="text" id="login-tenant" class="w-full border rounded px-3 py-2" placeholder="Enter tenant ID" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" id="login-email" class="w-full border rounded px-3 py-2" placeholder="Enter your email" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <input type="password" id="login-password" class="w-full border rounded px-3 py-2" placeholder="Enter your password" required>
+                </div>
+                <div id="login-error" class="hidden text-red-600 text-sm"></div>
+                <button type="submit" id="login-btn" class="w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600 disabled:opacity-50">
+                    Sign In
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Application (hidden until authenticated) -->
+    <div id="app-container" class="hidden flex h-screen">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-white shadow-md flex flex-col">
+            <div class="p-4 border-b">
+                <h1 class="text-xl font-bold text-gray-800">PMP-CMS</h1>
+            </div>
+
+            <!-- Tenant Selector -->
+            <div class="p-4 border-b">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Tenant</label>
+                <select id="tenant-select" class="w-full border rounded px-3 py-2 text-sm">
+                    <option value="">Select tenant...</option>
+                </select>
+            </div>
+
+            <!-- Navigation -->
+            <nav class="flex-1 p-4">
+                <ul class="space-y-1">
+                    <li>
+                        <a href="#dashboard" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="dashboard">
+                            Dashboard
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#environments" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="environments">
+                            Environments
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#categories" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="categories">
+                            Categories
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#entity-types" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="entity-types">
+                            Entity Types
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#entities" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="entities">
+                            Entities
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#calendar" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="calendar">
+                            Calendar
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#tags" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="tags">
+                            Tags
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#workflows" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="workflows">
+                            Workflows
+                        </a>
+                    </li>
+                </ul>
+                <div class="mt-4 pt-4 border-t">
+                    <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">Media</div>
+                    <ul class="space-y-1">
+                        <li>
+                            <a href="#attachment-types" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="attachment-types">
+                                Attachment Types
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#attachments" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="attachments">
+                                Attachments
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="mt-4 pt-4 border-t">
+                    <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">Access Control</div>
+                    <ul class="space-y-1">
+                        <li>
+                            <a href="#users" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="users">
+                                Users
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#roles" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="roles">
+                                Roles
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#groups" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="groups">
+                                Groups
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="mt-4 pt-4 border-t">
+                    <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">System</div>
+                    <ul class="space-y-1">
+                        <li>
+                            <a href="#storages" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="storages">
+                                Storage Backends
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#caches" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="caches">
+                                Cache Backends
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- User Info & Logout -->
+            <div class="p-4 border-t">
+                <div id="user-info" class="mb-3">
+                    <div class="text-sm font-medium text-gray-700" id="user-name"></div>
+                    <div class="text-xs text-gray-500" id="user-email"></div>
+                </div>
+                <button id="btn-logout" class="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded">
+                    Sign Out
+                </button>
+            </div>
+
+            <!-- Footer -->
+            <div class="p-4 border-t text-sm text-gray-500">
+                <div id="api-status" class="flex items-center">
+                    <span class="w-2 h-2 rounded-full bg-gray-400 mr-2"></span>
+                    Checking...
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 overflow-auto">
+            <!-- Header -->
+            <header class="bg-white shadow-sm p-4 flex justify-between items-center">
+                <h2 id="page-title" class="text-lg font-semibold text-gray-800">Select a section</h2>
+                <button id="btn-create" class="hidden bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                    + Create New
+                </button>
+            </header>
+
+            <!-- Content Area -->
+            <div class="p-6">
+                <!-- Welcome Message -->
+                <div id="welcome-message" class="text-center py-12">
+                    <h3 class="text-xl text-gray-600 mb-2">Welcome to PMP-CMS Admin</h3>
+                    <p class="text-gray-500">Select a tenant and section to get started</p>
+                </div>
+
+                <!-- No Tenant Selected -->
+                <div id="no-tenant-message" class="hidden text-center py-12">
+                    <h3 class="text-xl text-gray-600 mb-2">No Tenant Selected</h3>
+                    <p class="text-gray-500">Please select a tenant from the sidebar</p>
+                </div>
+
+                <!-- Calendar View (only visible for calendar section) -->
+                <div id="calendar-container" class="hidden"></div>
+
+                <!-- Entity Filters (only visible for entities section) -->
+                <div id="entity-filters" class="hidden mb-4">
+                    <div class="bg-white rounded-lg shadow p-4">
+                        <div class="flex flex-wrap items-center gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Schedule Status</label>
+                                <select id="filter-scheduled-status" class="border rounded px-3 py-2 text-sm" onchange="App.applyEntityFilters()">
+                                    <option value="">All</option>
+                                    <option value="none">No Schedule</option>
+                                    <option value="scheduled">Scheduled</option>
+                                    <option value="published">Active (Scheduled)</option>
+                                    <option value="expired">Expired</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Content Status</label>
+                                <select id="filter-status" class="border rounded px-3 py-2 text-sm" onchange="App.applyEntityFilters()">
+                                    <option value="">All</option>
+                                    <option value="draft">Draft</option>
+                                    <option value="published">Published</option>
+                                    <option value="archived">Archived</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <div>
+                                    <label class="flex items-center text-sm text-gray-600">
+                                        <input type="checkbox" id="filter-include-expired" class="mr-2" onchange="App.applyEntityFilters()">
+                                        Include Expired
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="flex items-end gap-2 ml-auto">
+                                <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50" onclick="App.showExpiringEntities()">
+                                    Expiring Soon
+                                </button>
+                                <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50" onclick="App.showScheduledEntities()">
+                                    View Scheduled
+                                </button>
+                                <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50" onclick="App.clearEntityFilters()">
+                                    Clear Filters
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bulk Actions Bar (only visible when entities are selected) -->
+                <div id="bulk-actions-bar" class="hidden mb-4">
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                        <div class="flex items-center gap-4">
+                            <span id="bulk-selection-count" class="text-sm font-medium text-blue-800">0 selected</span>
+                            <div class="flex gap-2 ml-auto">
+                                <button class="px-3 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                                    onclick="App.showBulkScheduleModal()">
+                                    Set Schedule
+                                </button>
+                                <button class="px-3 py-2 text-sm border border-red-300 text-red-600 rounded hover:bg-red-50"
+                                    onclick="App.bulkClearSchedule()">
+                                    Clear Schedule
+                                </button>
+                                <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50"
+                                    onclick="App.clearEntitySelection()">
+                                    Deselect All
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Data Table -->
+                <div id="data-container" class="hidden">
+                    <div class="bg-white rounded-lg shadow overflow-hidden">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr id="table-header"></tr>
+                            </thead>
+                            <tbody id="table-body" class="bg-white divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="empty-state" class="hidden text-center py-12 bg-white rounded-lg shadow">
+                        <p class="text-gray-500">No items found. Create one to get started.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div><!-- end app-container -->
+
+    <!-- Modal -->
+    <div id="modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
+            <div class="flex justify-between items-center p-4 border-b">
+                <h3 id="modal-title" class="text-lg font-semibold">Modal Title</h3>
+                <button id="modal-close" class="text-gray-400 hover:text-gray-600">&times;</button>
+            </div>
+            <div id="modal-body" class="p-4"></div>
+            <div class="flex justify-end gap-2 p-4 border-t">
+                <button id="modal-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancel</button>
+                <button id="modal-save" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div class="p-4 border-b">
+                <h3 class="text-lg font-semibold text-red-600">Confirm Delete</h3>
+            </div>
+            <div class="p-4">
+                <p id="delete-message" class="text-gray-600">Are you sure you want to delete this item?</p>
+            </div>
+            <div class="flex justify-end gap-2 p-4 border-t">
+                <button id="delete-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancel</button>
+                <button id="delete-confirm" class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Schedule Modal -->
+    <div id="bulk-schedule-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div class="p-4 border-b">
+                <h3 class="text-lg font-semibold">Bulk Schedule</h3>
+            </div>
+            <div class="p-4 space-y-4">
+                <p id="bulk-schedule-info" class="text-sm text-gray-600">Set schedule for 0 entities</p>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Publish At</label>
+                    <input type="datetime-local" id="bulk-publish-at" class="w-full border rounded px-3 py-2">
+                    <p class="text-xs text-gray-500 mt-1">When to auto-publish selected entities</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Unpublish At</label>
+                    <input type="datetime-local" id="bulk-unpublish-at" class="w-full border rounded px-3 py-2">
+                    <p class="text-xs text-gray-500 mt-1">When to auto-unpublish selected entities</p>
+                </div>
+                <div id="bulk-schedule-error" class="text-red-600 text-sm hidden"></div>
+            </div>
+            <div class="flex justify-end gap-2 p-4 border-t">
+                <button class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded" onclick="App.hideBulkScheduleModal()">Cancel</button>
+                <button class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600" onclick="App.applyBulkSchedule()">Apply Schedule</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 hidden">
+        <div class="px-4 py-3 rounded shadow-lg"></div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/attachment-picker.js"></script>
+    <script src="/static/js/calendar.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
