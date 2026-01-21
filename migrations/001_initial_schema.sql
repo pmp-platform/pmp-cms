@@ -1,6 +1,8 @@
 -- PMP-CMS Initial Schema
 -- Uses JSONB for flexible data storage while maintaining collection structure
 
+-- migrate:up
+
 -- Generic storage table that stores all collections
 -- Each collection is stored with its name, id, and data as JSONB
 CREATE TABLE IF NOT EXISTS storage_data (
@@ -39,3 +41,5 @@ CREATE TRIGGER update_storage_data_updated_at
     BEFORE UPDATE ON storage_data
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
+
+-- migrate:down

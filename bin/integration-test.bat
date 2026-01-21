@@ -55,8 +55,8 @@ echo Running hurl tests...
 echo ===================================================
 
 if "%TEST_FILE%"=="" (
-    REM Run all tests
-    docker compose --profile integration run --rm hurl --test --glob "**/*.hurl" --variable "base_url=http://app:3000"
+    REM Run all tests sequentially (--jobs 1) to avoid race conditions
+    docker compose --profile integration run --rm hurl --test --jobs 1 --glob "**/*.hurl" --variable "base_url=http://app:3000"
 ) else (
     REM Run specific test file
     docker compose --profile integration run --rm hurl --test --variable "base_url=http://app:3000" "/tests/%TEST_FILE%"

@@ -245,7 +245,7 @@ Content-Type: application/json
     "transition_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
     "comment": "Trying to skip review"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Non-existent transition ID

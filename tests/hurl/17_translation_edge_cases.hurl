@@ -94,7 +94,7 @@ jsonpath "$.data.title" == "Titulo em Portugues"
 
 # Test: Get invalid locale returns validation error
 GET {{base_url}}/api/v1/tenants/trans-edge-tenant/entities/{{entity_id}}/translations/zz
-HTTP 400
+HTTP 422
 
 
 # Test: List all translations for entity
@@ -160,7 +160,7 @@ HTTP 404
 
 # Test: Delete with invalid locale (validation error)
 DELETE {{base_url}}/api/v1/tenants/trans-edge-tenant/entities/{{entity_id}}/translations/zz
-HTTP 400
+HTTP 422
 
 
 # ==================== ENTITY WITH LOCALE PARAMETER ====================
@@ -172,7 +172,7 @@ HTTP 200
 
 # Test: Get entity with invalid locale (validation error)
 GET {{base_url}}/api/v1/tenants/trans-edge-tenant/entities/{{entity_id}}?locale=zz
-HTTP 400
+HTTP 422
 
 
 # ==================== CATEGORY TRANSLATIONS ====================

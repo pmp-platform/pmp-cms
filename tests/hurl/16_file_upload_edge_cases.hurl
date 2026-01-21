@@ -60,7 +60,7 @@ images_type_id: jsonpath "$.id"
 POST {{base_url}}/api/v1/tenants/file-test-tenant/attachments/upload/{{images_type_id}}
 [MultipartFormData]
 file: file,fixtures/test.txt; text/plain
-HTTP 400
+HTTP 422
 
 
 # Test: Upload JSON to text type should succeed
@@ -81,7 +81,7 @@ jsonpath "$.mime_type" == "application/json"
 POST {{base_url}}/api/v1/tenants/file-test-tenant/attachments/upload/{{small_text_type_id}}
 [MultipartFormData]
 file: file,fixtures/large-test.txt; text/plain
-HTTP 400
+HTTP 422
 
 
 # ==================== EMPTY FILE HANDLING ====================

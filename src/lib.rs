@@ -1,13 +1,16 @@
 pub mod api;
+pub mod backup;
 pub mod cache;
 pub mod config;
 pub mod domain;
 pub mod error;
 pub mod import;
+pub mod job;
 pub mod scheduler;
 pub mod schema;
 pub mod storage;
 pub mod validation;
+pub mod view_scheduler;
 
 use std::sync::Arc;
 use std::time::SystemTime;

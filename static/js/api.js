@@ -352,6 +352,59 @@ const API = {
         delete: (tenant, id) => API.delete(`/tenants/${tenant}/attachment-types/${id}`)
     },
 
+    // Namespaces (tenant-scoped)
+    namespaces: {
+        list: (tenant) => API.get(`/tenants/${tenant}/namespaces`),
+        get: (tenant, id) => API.get(`/tenants/${tenant}/namespaces/${id}`),
+        create: (tenant, data) => API.post(`/tenants/${tenant}/namespaces`, data),
+        update: (tenant, id, data) => API.put(`/tenants/${tenant}/namespaces/${id}`, data),
+        delete: (tenant, id) => API.delete(`/tenants/${tenant}/namespaces/${id}`)
+    },
+
+    // Webhooks (tenant-scoped)
+    webhooks: {
+        list: (tenant) => API.get(`/tenants/${tenant}/webhooks`),
+        get: (tenant, id) => API.get(`/tenants/${tenant}/webhooks/${id}`),
+        create: (tenant, data) => API.post(`/tenants/${tenant}/webhooks`, data),
+        update: (tenant, id, data) => API.put(`/tenants/${tenant}/webhooks/${id}`, data),
+        delete: (tenant, id) => API.delete(`/tenants/${tenant}/webhooks/${id}`),
+        test: (tenant, id) => API.post(`/tenants/${tenant}/webhooks/${id}/test`),
+        regenerateSecret: (tenant, id) => API.post(`/tenants/${tenant}/webhooks/${id}/regenerate-secret`),
+        deliveries: {
+            list: (tenant, params) => {
+                let endpoint = `/tenants/${tenant}/webhooks/deliveries`;
+
+                if (params) {
+                    const query = new URLSearchParams(params).toString();
+
+                    if (query) {
+                        endpoint += '?' + query;
+                    }
+                }
+                return API.get(endpoint);
+            },
+            get: (tenant, id) => API.get(`/tenants/${tenant}/webhooks/deliveries/${id}`),
+            retry: (tenant, id) => API.post(`/tenants/${tenant}/webhooks/deliveries/${id}/retry`)
+        }
+    },
+
+    // Audit Logs (tenant-scoped)
+    auditLogs: {
+        list: (tenant, params) => {
+            let endpoint = `/tenants/${tenant}/audit-logs`;
+
+            if (params) {
+                const query = new URLSearchParams(params).toString();
+
+                if (query) {
+                    endpoint += '?' + query;
+                }
+            }
+            return API.get(endpoint);
+        },
+        get: (tenant, id) => API.get(`/tenants/${tenant}/audit-logs/${id}`)
+    },
+
     // Attachments (tenant-scoped)
     attachments: {
         list: (tenant, params) => {

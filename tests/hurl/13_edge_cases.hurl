@@ -141,6 +141,7 @@ jsonpath "$.data" count >= 5
 
 
 # ==================== INVALID UUID FORMAT TESTS ====================
+# Note: Invalid UUID format is a parsing error (400 Bad Request), not a validation error (422)
 
 # Test: Get entity with invalid UUID format
 GET {{base_url}}/api/v1/tenants/edge-test-tenant/entities/not-a-valid-uuid
@@ -239,7 +240,7 @@ HTTP 404
 
 # Test: Get entity translations for invalid locale (returns validation error)
 GET {{base_url}}/api/v1/tenants/edge-test-tenant/entities/{{entity1_id}}/translations/zz
-HTTP 400
+HTTP 422
 
 
 # ==================== SCHEMA VALIDATION TESTS ====================
@@ -252,7 +253,7 @@ Content-Type: application/json
     "external_id": "short-title",
     "data": { "title": "AB" }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Entity with title too long (maxLength violation)
@@ -263,7 +264,7 @@ Content-Type: application/json
     "external_id": "long-title",
     "data": { "title": "This title is way too long and exceeds the maximum length of one hundred characters that we have defined in our JSON schema for validation purposes" }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Entity with invalid enum value
@@ -277,7 +278,7 @@ Content-Type: application/json
         "status": "invalid_status"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Entity with pattern violation
@@ -291,7 +292,7 @@ Content-Type: application/json
         "code": "invalid-code"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Entity with valid pattern
@@ -321,7 +322,7 @@ Content-Type: application/json
         "count": "not-a-number"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Entity with valid integer

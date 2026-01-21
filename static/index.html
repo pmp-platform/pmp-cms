@@ -6,11 +6,33 @@
     <title>PMP-CMS Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <!-- Quill Rich Text Editor -->
+    <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+    <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Sortable.js -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
     <style>
         .nav-item.active { background-color: rgb(59 130 246); color: white; }
         .nav-item:hover:not(.active) { background-color: rgb(243 244 246); }
         .modal { display: none; }
         .modal.show { display: flex; }
+        /* Quill editor styles */
+        .ql-container { font-size: 14px; }
+        .ql-editor { min-height: 150px; }
+        /* Quick search styles */
+        .quick-search-overlay { backdrop-filter: blur(4px); }
+        .quick-search-result:hover, .quick-search-result.selected { background-color: rgb(239 246 255); }
+        /* Breadcrumb styles */
+        .breadcrumb-item:not(:last-child)::after { content: '/'; margin: 0 8px; color: #9ca3af; }
+        /* Keyboard shortcut badge */
+        .kbd { display: inline-block; padding: 2px 6px; font-size: 11px; font-family: monospace; background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 4px; }
+        /* Recent items sidebar */
+        .recent-item:hover { background-color: rgb(243 244 246); }
+        /* Draft indicator */
+        .draft-indicator { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen">
@@ -69,6 +91,11 @@
                     <li>
                         <a href="#environments" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="environments">
                             Environments
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#namespaces" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="namespaces">
+                            Namespaces
                         </a>
                     </li>
                     <li>
@@ -138,6 +165,16 @@
                     </ul>
                 </div>
                 <div class="mt-4 pt-4 border-t">
+                    <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">Integrations</div>
+                    <ul class="space-y-1">
+                        <li>
+                            <a href="#webhooks" class="nav-item block px-4 py-2 rounded text-gray-700 cursor-pointer" data-section="webhooks">
+                                Webhooks
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="mt-4 pt-4 border-t">
                     <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">System</div>
                     <ul class="space-y-1">
                         <li>
@@ -153,6 +190,14 @@
                     </ul>
                 </div>
             </nav>
+
+            <!-- Recent Items -->
+            <div id="recent-items-sidebar" class="p-4 border-t hidden">
+                <h3 class="text-xs font-semibold text-gray-400 uppercase mb-2">Recent</h3>
+                <ul id="recent-items-list" class="space-y-1">
+                    <!-- Populated dynamically -->
+                </ul>
+            </div>
 
             <!-- User Info & Logout -->
             <div class="p-4 border-t">
@@ -177,11 +222,28 @@
         <!-- Main Content -->
         <main class="flex-1 overflow-auto">
             <!-- Header -->
-            <header class="bg-white shadow-sm p-4 flex justify-between items-center">
-                <h2 id="page-title" class="text-lg font-semibold text-gray-800">Select a section</h2>
-                <button id="btn-create" class="hidden bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
-                    + Create New
-                </button>
+            <header class="bg-white shadow-sm">
+                <!-- Breadcrumb -->
+                <nav id="breadcrumb-nav" class="px-4 py-2 text-sm text-gray-500 border-b hidden">
+                    <span class="breadcrumb-item cursor-pointer hover:text-blue-600" onclick="App.navigateToSection('dashboard')">Dashboard</span>
+                </nav>
+                <div class="p-4 flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <h2 id="page-title" class="text-lg font-semibold text-gray-800">Select a section</h2>
+                        <button id="btn-quick-search" class="hidden text-gray-400 hover:text-gray-600 text-sm flex items-center gap-1" onclick="QuickSearch.open()">
+                            <span>Search</span>
+                            <span class="kbd">Ctrl+K</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="autosave-indicator" class="hidden text-xs text-green-600 flex items-center gap-1">
+                            <span class="draft-indicator">&#9679;</span> Draft saved
+                        </span>
+                        <button id="btn-create" class="hidden bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                            + Create New
+                        </button>
+                    </div>
+                </div>
             </header>
 
             <!-- Content Area -->
@@ -205,6 +267,12 @@
                 <div id="entity-filters" class="hidden mb-4">
                     <div class="bg-white rounded-lg shadow p-4">
                         <div class="flex flex-wrap items-center gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Namespace</label>
+                                <select id="filter-namespace" class="border rounded px-3 py-2 text-sm" onchange="App.applyEntityFilters()">
+                                    <option value="">All Namespaces</option>
+                                </select>
+                            </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 mb-1">Schedule Status</label>
                                 <select id="filter-scheduled-status" class="border rounded px-3 py-2 text-sm" onchange="App.applyEntityFilters()">
@@ -247,19 +315,55 @@
                     </div>
                 </div>
 
+                <!-- Attachment Filters (only visible for attachments section) -->
+                <div id="attachment-filters" class="hidden mb-4">
+                    <div class="bg-white rounded-lg shadow p-4">
+                        <div class="flex flex-wrap items-center gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Namespace</label>
+                                <select id="attachment-filter-namespace" class="border rounded px-3 py-2 text-sm" onchange="App.applyAttachmentFilters()">
+                                    <option value="">All Namespaces</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end gap-2 ml-auto">
+                                <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50" onclick="App.clearAttachmentFilters()">
+                                    Clear Filters
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Bulk Actions Bar (only visible when entities are selected) -->
                 <div id="bulk-actions-bar" class="hidden mb-4">
                     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
                         <div class="flex items-center gap-4">
                             <span id="bulk-selection-count" class="text-sm font-medium text-blue-800">0 selected</span>
+                            <div class="flex items-center gap-2">
+                                <!-- Bulk Status Change -->
+                                <select id="bulk-status-select" class="text-sm border rounded px-2 py-1.5" onchange="App.applyBulkStatus(this.value)">
+                                    <option value="">Change Status...</option>
+                                    <option value="draft">Draft</option>
+                                    <option value="published">Published</option>
+                                    <option value="archived">Archived</option>
+                                </select>
+                            </div>
                             <div class="flex gap-2 ml-auto">
                                 <button class="px-3 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
                                     onclick="App.showBulkScheduleModal()">
                                     Set Schedule
                                 </button>
-                                <button class="px-3 py-2 text-sm border border-red-300 text-red-600 rounded hover:bg-red-50"
+                                <button class="px-3 py-2 text-sm bg-green-500 text-white rounded hover:bg-green-600"
+                                    onclick="App.showBulkPromoteModal()">
+                                    Promote
+                                </button>
+                                <button class="px-3 py-2 text-sm border border-orange-300 text-orange-600 rounded hover:bg-orange-50"
                                     onclick="App.bulkClearSchedule()">
                                     Clear Schedule
+                                </button>
+                                <button class="px-3 py-2 text-sm border border-red-300 text-red-600 rounded hover:bg-red-50"
+                                    onclick="App.showBulkDeleteModal()">
+                                    Delete
                                 </button>
                                 <button class="px-3 py-2 text-sm border rounded hover:bg-gray-50"
                                     onclick="App.clearEntitySelection()">
@@ -348,6 +452,102 @@
         </div>
     </div>
 
+    <!-- Bulk Delete Confirmation Modal -->
+    <div id="bulk-delete-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div class="p-4 border-b">
+                <h3 class="text-lg font-semibold text-red-600">Confirm Bulk Delete</h3>
+            </div>
+            <div class="p-4">
+                <p id="bulk-delete-message" class="text-gray-600">Are you sure you want to delete 0 items?</p>
+                <p class="text-sm text-gray-500 mt-2">This action cannot be undone.</p>
+            </div>
+            <div class="flex justify-end gap-2 p-4 border-t">
+                <button class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded" onclick="App.hideBulkDeleteModal()">Cancel</button>
+                <button class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600" onclick="App.confirmBulkDelete()">Delete All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Promote Modal -->
+    <div id="bulk-promote-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div class="p-4 border-b">
+                <h3 class="text-lg font-semibold">Bulk Promote to Environment</h3>
+            </div>
+            <div class="p-4 space-y-4">
+                <p id="bulk-promote-info" class="text-sm text-gray-600">Promote 0 entities to selected environments</p>
+                <div id="bulk-promote-environments" class="space-y-2">
+                    <!-- Environment checkboxes will be populated here -->
+                </div>
+                <div id="bulk-promote-error" class="text-red-600 text-sm hidden"></div>
+            </div>
+            <div class="flex justify-end gap-2 p-4 border-t">
+                <button class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded" onclick="App.hideBulkPromoteModal()">Cancel</button>
+                <button class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600" onclick="App.confirmBulkPromote()">Promote</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Search Modal -->
+    <div id="quick-search-modal" class="modal fixed inset-0 bg-black bg-opacity-30 quick-search-overlay items-start justify-center pt-24 z-50">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-2xl mx-4">
+            <div class="p-4 border-b">
+                <div class="flex items-center gap-3">
+                    <span class="text-gray-400 text-xl">&#128269;</span>
+                    <input type="text" id="quick-search-input" class="flex-1 text-lg outline-none" placeholder="Search entities, categories, tags...">
+                    <span class="kbd">ESC</span>
+                </div>
+            </div>
+            <div id="quick-search-results" class="max-h-96 overflow-y-auto">
+                <div class="p-4 text-center text-gray-500">Type to search...</div>
+            </div>
+            <div class="p-3 border-t bg-gray-50 text-xs text-gray-500 flex justify-between">
+                <div><span class="kbd">&#8593;</span> <span class="kbd">&#8595;</span> to navigate</div>
+                <div><span class="kbd">Enter</span> to select</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Help Modal -->
+    <div id="keyboard-help-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">Keyboard Shortcuts</h3>
+                <button class="text-gray-400 hover:text-gray-600" onclick="Keyboard.hideHelp()">&times;</button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-gray-700">Quick Search</span>
+                    <span class="kbd">Ctrl+K</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-gray-700">Create New</span>
+                    <span class="kbd">Ctrl+N</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-gray-700">Save Form</span>
+                    <span class="kbd">Ctrl+S</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-gray-700">Close Modal</span>
+                    <span class="kbd">ESC</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-gray-700">Select All</span>
+                    <span class="kbd">Ctrl+A</span>
+                </div>
+                <div class="flex justify-between items-center py-2">
+                    <span class="text-gray-700">Show This Help</span>
+                    <span class="kbd">?</span>
+                </div>
+            </div>
+            <div class="p-4 border-t bg-gray-50 text-center">
+                <span class="text-xs text-gray-500">Press <span class="kbd">?</span> anywhere to show this help</span>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="fixed bottom-4 right-4 hidden">
         <div class="px-4 py-3 rounded shadow-lg"></div>
@@ -356,6 +556,11 @@
     <script src="/static/js/api.js"></script>
     <script src="/static/js/attachment-picker.js"></script>
     <script src="/static/js/calendar.js"></script>
+    <script src="/static/js/keyboard.js"></script>
+    <script src="/static/js/quick-search.js"></script>
+    <script src="/static/js/charts.js"></script>
+    <script src="/static/js/rich-text.js"></script>
+    <script src="/static/js/autosave.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

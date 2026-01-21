@@ -569,158 +569,333 @@ A flexible CMS built with Rust (API) and jQuery + Tailwind CSS (UI). Key archite
 
 ---
 
-## Milestone 19: Security
+## Milestone 19: Security (COMPLETED)
 
 ### 19.1 RBAC Enforcement
-- [ ] Enable RBAC middleware by default
-- [ ] Add permission checks to all protected endpoints
-- [ ] Implement row-level security for multi-tenancy
-- [ ] Add security headers middleware
+- [x] Security headers middleware (X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, CSP, etc.)
+- [x] Optional auth middleware on tenant-scoped routes
+- [x] Extended Resource enum with Attachments, AttachmentTypes, Translations, Storages, Caches
+- [x] HSTS support via ENABLE_HSTS env var
 
 ### 19.2 Audit Logging
-- [ ] Create AuditLog model (who, what, when, where)
-- [ ] Log all create/update/delete operations
-- [ ] Log authentication events (login, logout, failed attempts)
-- [ ] Add audit log query API
+- [x] AuditLog model (tenant_id, user_id, action, resource_type, resource_id, old_value, new_value, ip, user_agent)
+- [x] AuditAction enum (Create, Read, Update, Delete, Login, Logout, PasswordChange, PermissionChange, Export, Import)
+- [x] AuditLogger service for logging operations
+- [x] Audit log query API (`GET /tenants/:tenant/audit-logs`, `GET /tenants/:tenant/audit-logs/:id`)
+- [x] Query filtering by user, action, resource type, date range
 
 ### 19.3 API Key Authentication
-- [ ] Create ApiKey model (tenant_id, key_hash, permissions, expires_at)
-- [ ] Implement API key authentication middleware
-- [ ] Add API key management endpoints
-- [ ] Support both JWT and API key auth
+- [x] ApiKey model (tenant_id, name, key_hash, key_prefix, role_ids, scopes, rate_limit, expires_at)
+- [x] ApiKeyScope enum (Read, Write, Delete, Admin)
+- [x] API key middleware with X-API-Key header validation
+- [x] API key management endpoints (CRUD + revoke)
+- [x] Secure key generation with SHA-256 hashing
 
 ### 19.4 Rate Limiting Enhancements
-- [ ] Per-user rate limiting
-- [ ] Per-endpoint rate limiting
-- [ ] Rate limit headers in responses
-- [ ] Configurable rate limits per role
+- [x] Rate limit headers (X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset)
+- [x] Headers included on both successful and rate-limited responses
+- [x] Retry-After header on 429 responses
 
 ---
 
-## Milestone 20: Webhooks
+## Milestone 20: Webhooks (COMPLETED)
 
 ### 20.1 Webhook Model
-- [ ] Create Webhook model (tenant_id, url, events, secret, active)
-- [ ] Webhook CRUD API endpoints
-- [ ] Webhook event types (entity.created, entity.updated, entity.deleted, etc.)
-- [ ] Webhook signature generation (HMAC)
+- [x] Create Webhook model (tenant_id, url, events, secret, active, headers, timeout, max_retries)
+- [x] Webhook CRUD API endpoints
+- [x] Webhook event types (entity.*, category.*, entity_type.*, tag.*, user.*, attachment.*, workflow.*)
+- [x] Webhook signature generation (HMAC-SHA256)
 
 ### 20.2 Event Dispatch
-- [ ] Async webhook delivery queue
-- [ ] Retry logic with exponential backoff
-- [ ] Webhook delivery logs
-- [ ] Dead letter queue for failed webhooks
+- [x] Async webhook delivery queue (mpsc channel with background worker)
+- [x] Retry logic with exponential backoff (2^n seconds, max 5 minutes)
+- [x] Webhook delivery logs (WebhookDelivery model)
+- [x] Dead letter queue for failed webhooks (DeliveryStatus::Failed after max retries)
 
 ### 20.3 Webhook Management
-- [ ] Test webhook endpoint (send test payload)
-- [ ] Webhook delivery history API
-- [ ] Pause/resume webhook delivery
-- [ ] Admin UI for webhook management
+- [x] Test webhook endpoint (POST /:id/test)
+- [x] Webhook delivery history API (GET /deliveries, GET /deliveries/:id)
+- [x] Regenerate secret endpoint (POST /:id/regenerate-secret)
+- [x] Retry failed delivery endpoint (POST /deliveries/:id/retry)
+- [x] Admin UI for webhook management (CRUD, test, status)
 
 ---
 
-## Milestone 21: Content Delivery
+## Milestone 21: Views Feature (COMPLETED)
 
-### 21.1 Public API
-- [ ] Read-only public endpoints (no auth required)
-- [ ] Configure public access per environment
-- [ ] Public API rate limiting
-- [ ] API versioning (v1, v2)
+### 21.1 Domain Models
+- [x] `View` model (id, tenant_id, external_id, name, description, is_active)
+- [x] `ViewField` model (id, view_id, key, name, query, order, depends_on)
+- [x] `ViewTrigger` model (id, view_id, trigger_type, event_config, schedule_config)
+- [x] `ViewOutput` model (id, view_id, data, generated_at, generation_ms, expires_at)
+- [x] Query types: Entities, Categories, SingleEntity, SingleCategory, Static
+- [x] Trigger types: Event (webhook-based), Schedule (cron-based)
 
-### 21.2 Content Delivery Optimization
-- [ ] HTTP caching headers (Cache-Control, ETag)
-- [ ] Conditional requests (If-None-Match, If-Modified-Since)
-- [ ] Content compression (gzip, brotli)
-- [ ] Response streaming for large payloads
+### 21.2 ViewGenerator Service
+- [x] Load view fields sorted by dependencies (topological sort)
+- [x] Execute field queries (entities, categories, single entity/category, static)
+- [x] Query filtering (entity type, category, tag, status, environment)
+- [x] Query sorting and pagination
+- [x] Build combined JSON output
 
-### 21.3 CDN Integration
-- [ ] Cache invalidation API
-- [ ] Surrogate keys for targeted invalidation
-- [ ] CDN configuration documentation
-- [ ] Attachment URL signing for CDN
+### 21.3 View API Endpoints
+- [x] `POST /views` - Create view
+- [x] `GET /views` - List views
+- [x] `GET /views/:id` - Get view
+- [x] `PUT /views/:id` - Update view
+- [x] `DELETE /views/:id` - Delete view
+- [x] `GET /views/:id/fields` - List fields
+- [x] `POST /views/:id/fields` - Add field
+- [x] `PUT /views/:id/fields/:field_id` - Update field
+- [x] `DELETE /views/:id/fields/:field_id` - Delete field
+- [x] `GET /views/:id/triggers` - List triggers
+- [x] `POST /views/:id/triggers` - Add trigger
+- [x] `PUT /views/:id/triggers/:trigger_id` - Update trigger
+- [x] `DELETE /views/:id/triggers/:trigger_id` - Delete trigger
+- [x] `GET /views/:id/output` - Get cached output
+- [x] `POST /views/:id/regenerate` - Force regenerate
+
+### 21.4 Event Triggers
+- [x] ViewEventHandler service
+- [x] Subscribe to webhook events (entity.created, entity.updated, etc.)
+- [x] Event pattern matching (entity.*, category.*, etc.)
+- [x] Entity type and category filtering
+- [x] Debounce support (configurable per trigger)
+
+### 21.5 Schedule Triggers
+- [x] Cron expression parsing (using `cron` crate)
+- [x] ViewScheduler CLI command (`cargo run -- view-scheduler`)
+- [x] `--tenant` filter option
+- [x] `--batch-size` option
+- [x] `--dry-run` mode
+- [x] Next run time calculation
 
 ---
 
-## Milestone 22: Backup / Restore
+## Milestone 22: Content Delivery ✓
 
-### 22.1 Data Export
-- [ ] Full tenant export (JSON/YAML)
-- [ ] Selective export (by model type, date range)
-- [ ] Export with attachments (ZIP archive)
-- [ ] Export CLI command
+### 22.1 Public API
+- [x] Read-only public endpoints (no auth required)
+- [x] Configure public access per environment (`is_public` flag)
+- [x] Public API rate limiting (PUBLIC_RATE_LIMIT_RPS/BURST)
+- [x] API versioning (v1)
 
-### 22.2 Data Import
-- [ ] Full tenant import with conflict resolution
-- [ ] Dry-run mode for import preview
-- [ ] Import progress reporting
-- [ ] Import CLI command
+### 22.2 Content Delivery Optimization
+- [x] HTTP caching headers (Cache-Control, ETag, CDN-Cache-Control)
+- [x] Conditional requests (If-None-Match → 304 Not Modified)
+- [x] Content compression (gzip, brotli via tower-http)
+- [x] Vary header for cache key variations
 
-### 22.3 Scheduled Backups
+### 22.3 CDN Integration
+- [x] Cache invalidation API (`/api/v1/cdn/invalidate`, `/batch-invalidate`)
+- [x] Surrogate keys (Surrogate-Key for Fastly/Varnish, Cache-Tag for CloudFlare)
+- [x] CDN configuration documentation (`doc/CDN_INTEGRATION.md`)
+- [x] Attachment URL signing (HMAC-SHA256)
+
+---
+
+## Milestone 23: Backup / Restore (COMPLETED)
+
+### 23.1 Data Export
+- [x] Full tenant export (JSON/YAML/ZIP)
+- [x] Export with attachments (ZIP archive)
+- [x] Export CLI command (`cargo run -- export`)
+- [x] Export API endpoint (`POST /backup/export`)
+- [x] Export formats: JSON, YAML, ZIP
+
+### 23.2 Data Import
+- [x] Full tenant import with conflict resolution (Skip, Overwrite, Fail)
+- [x] Dry-run mode for import preview
+- [x] Import progress reporting (ImportStats)
+- [x] Import CLI command (`cargo run -- restore`)
+- [x] Import API endpoint (`POST /backup/import`)
+- [x] Validate backup endpoint (`POST /backup/validate`)
+- [x] Import to different tenant support
+
+### 23.3 Scheduled Backups (Deferred)
 - [ ] Backup configuration (schedule, retention, destination)
 - [ ] Backup to filesystem or S3-compatible storage
 - [ ] Backup encryption
 - [ ] Backup notifications
 
-### 22.4 Point-in-Time Recovery
+### 23.4 Point-in-Time Recovery (Deferred)
 - [ ] Soft delete with retention period
 - [ ] Version history retention policies
 - [ ] Restore deleted content API
 
 ---
 
-## Milestone 23: UI Polish
+## Milestone 24: UI Polish (COMPLETED)
 
-### 23.1 Entity Editor Improvements
-- [ ] Drag-and-drop field reordering
-- [ ] Rich text editor (TinyMCE/Quill)
-- [ ] Image upload with preview
-- [ ] Autosave drafts
+### 24.1 Entity Editor Improvements
+- [x] Drag-and-drop field reordering (Sortable.js)
+- [x] Rich text editor (Quill.js integration)
+- [x] Image upload with preview (existing attachment picker)
+- [x] Autosave drafts (localStorage with 30s delay)
 
-### 23.2 Bulk Operations
-- [ ] Select all / deselect all
-- [ ] Bulk delete with confirmation
-- [ ] Bulk status change
-- [ ] Bulk environment promotion
+### 24.2 Bulk Operations
+- [x] Select all / deselect all (existing)
+- [x] Bulk delete with confirmation
+- [x] Bulk status change (dropdown selector)
+- [x] Bulk environment promotion
 
-### 23.3 Navigation & UX
-- [ ] Breadcrumb navigation
-- [ ] Keyboard shortcuts
-- [ ] Quick search (Cmd+K)
-- [ ] Recent items sidebar
+### 24.3 Navigation & UX
+- [x] Breadcrumb navigation
+- [x] Keyboard shortcuts (Ctrl+K, Ctrl+N, Ctrl+S, Escape, ?)
+- [x] Quick search (Cmd+K with debounced API calls)
+- [x] Recent items sidebar (up to 5 items)
 
-### 23.4 Dashboard Enhancements
-- [ ] Content statistics charts
-- [ ] Recent activity feed
-- [ ] Scheduled content widget
-- [ ] Quick actions
+### 24.4 Dashboard Enhancements
+- [x] Content statistics charts (Chart.js - status, types, schedule)
+- [x] Recent activity feed (audit logs)
+- [x] Scheduled content widget (upcoming publications)
+- [x] Quick actions (enhanced with more options)
 
 ---
 
-## Milestone 24: Search
+## Milestone 25: Search
 
-### 24.1 Search Backend Integration
+### 25.1 Search Backend Integration
 - [ ] Search trait abstraction
 - [ ] Meilisearch implementation
 - [ ] Elasticsearch implementation (optional)
 - [ ] In-memory search fallback
 
-### 24.2 Indexing
+### 25.2 Indexing
 - [ ] Automatic indexing on content changes
 - [ ] Batch reindexing CLI command
 - [ ] Index configuration per entity type
 - [ ] Multi-language search support
 
-### 24.3 Search API
+### 25.3 Search API
 - [ ] Full-text search endpoint
 - [ ] Faceted search (filter by category, tag, type)
 - [ ] Search suggestions / autocomplete
 - [ ] Highlight matching terms
 
-### 24.4 Admin UI
+### 25.4 Admin UI
 - [ ] Global search in header
 - [ ] Advanced search filters
 - [ ] Search results page
 - [ ] Search analytics
+
+---
+
+## Milestone 26: Background Jobs (COMPLETED)
+
+### 26.1 Job Model
+- [x] `Job` model (id, tenant_id, external_id, job_type, status, payload, result, error, priority, retries, max_retries, timestamps)
+- [x] `JobType` enum (Backup, Restore, ContentScheduler, ViewScheduler, Custom)
+- [x] `JobStatus` enum (Pending, Running, Completed, Failed, Cancelled)
+- [x] `JobQuery` for filtering jobs
+- [x] `JobStats` for aggregated statistics
+
+### 26.2 Job Service Layer
+- [x] `JobHandler` trait for implementing job handlers
+- [x] `JobQueue` service (enqueue, dequeue, mark_started, mark_completed, mark_failed, cancel, retry)
+- [x] `JobExecutor` for processing jobs with registered handlers
+- [x] Built-in handlers: BackupHandler, RestoreHandler, ContentSchedulerHandler, ViewSchedulerHandler
+- [x] Daemon mode with configurable poll interval
+- [x] Single-run mode (`--once` flag)
+
+### 26.3 Job API Endpoints
+- [x] `POST /api/v1/tenants/:tenant/jobs` - Create job
+- [x] `GET /api/v1/tenants/:tenant/jobs` - List jobs (filter: job_type, status, created_by, date range)
+- [x] `GET /api/v1/tenants/:tenant/jobs/stats` - Get job statistics
+- [x] `GET /api/v1/tenants/:tenant/jobs/:id` - Get job details
+- [x] `POST /api/v1/tenants/:tenant/jobs/:id/cancel` - Cancel pending job
+- [x] `POST /api/v1/tenants/:tenant/jobs/:id/retry` - Retry failed job
+- [x] `POST /api/v1/tenants/:tenant/jobs/:id/execute` - Force execute job immediately
+
+### 26.4 CLI Command
+- [x] `cargo run -- job-worker` - Run job worker daemon
+- [x] `--tenant <id>` - Filter by tenant
+- [x] `--once` - Run once then exit
+- [x] `--batch-size <n>` - Jobs per batch (default: 10)
+- [x] `--poll-interval <secs>` - Poll interval (default: 5)
+- [x] `--job-types <types>` - Filter by comma-separated job types
+
+### 26.5 Integration Tests
+- [x] `tests/hurl/16_jobs.hurl` - Comprehensive job tests
+- [x] Job CRUD operations
+- [x] Job execution with result verification
+- [x] Job cancellation
+- [x] Job retry with max_retries validation
+- [x] Error cases (404, validation errors)
+
+---
+
+## Milestone 27: Namespaces (COMPLETED)
+
+### 27.1 Namespace Model
+- [x] `Namespace` model (id, tenant_id, external_id, name, description, storage_id)
+- [x] Namespace CRUD API endpoints
+- [x] Namespaces scoped to tenant
+
+### 27.2 Resource-Namespace Associations
+- [x] `namespace_ids[]` field on Entity (many-to-many)
+- [x] `namespace_ids[]` field on Attachment (many-to-many)
+- [x] `namespace_ids[]` field on View (many-to-many)
+- [x] Filter resources by namespace: `?namespace_id=:uuid` or `?namespace=:external_id`
+- [x] Assign/unassign resources to namespaces via API
+
+### 27.3 Namespace API
+- [x] `POST /api/v1/tenants/:tenant/namespaces` - Create namespace
+- [x] `GET /api/v1/tenants/:tenant/namespaces` - List namespaces
+- [x] `GET /api/v1/tenants/:tenant/namespaces/:id` - Get namespace
+- [x] `PUT /api/v1/tenants/:tenant/namespaces/:id` - Update namespace
+- [x] `DELETE /api/v1/tenants/:tenant/namespaces/:id` - Delete namespace
+- [ ] `GET /api/v1/tenants/:tenant/namespaces/:id/entities` - List entities in namespace (use ?namespace filter instead)
+- [ ] `GET /api/v1/tenants/:tenant/namespaces/:id/attachments` - List attachments in namespace (use ?namespace filter instead)
+- [ ] `GET /api/v1/tenants/:tenant/namespaces/:id/views` - List views in namespace (use ?namespace filter instead)
+
+### 27.4 Backup Format Refactor (Per-File Structure)
+- [x] Refactor ZIP structure: each record as individual JSON file
+- [x] V2 ZIP structure:
+  ```
+  backup-{tenant}-{timestamp}.zip
+  ├── manifest.json
+  ├── tenant.json
+  ├── environments/{external_id}.json
+  ├── namespaces/{external_id}.json
+  ├── roles/{external_id}.json
+  ├── users/{external_id}.json
+  ├── categories/{external_id}.json
+  ├── entity-types/{external_id}.json
+  ├── entities/{external_id}.json
+  ├── views/{external_id}.json
+  ├── attachments/
+  │   ├── metadata/{external_id}.json
+  │   └── files/{storage_path}
+  └── ...
+  ```
+- [x] Update exporter to write individual JSON files per record (V2 format)
+- [x] Update importer to read from per-file structure (V2 format)
+- [x] Maintain backward compatibility with V1 single-file format
+- [x] Auto-detect format version on import
+
+### 27.5 Namespace-Scoped Backup/Restore
+- [x] Export by namespace(s): `--namespaces ns1,ns2`
+- [x] Export API: `POST /backup/export` with `namespaces` parameter
+- [x] Import to namespace(s): `--namespaces ns1,ns2`
+- [x] Import API: `POST /backup/import` with `namespaces` parameter
+- [x] Namespace metadata included in backup manifest
+- [x] `--legacy-format` CLI flag for V1 format
+- [x] Per-file structure enables selective export by namespace
+
+### 27.6 Admin UI (Namespaces)
+- [x] Namespace management page (CRUD)
+- [x] Namespace selector/filter in entity list
+- [x] Namespace selector/filter in attachment list
+- [ ] Bulk assign/unassign to namespace
+- [ ] Namespace selection in backup/restore UI
+
+### 27.7 Integration Tests
+- [x] `tests/hurl/18_namespaces.hurl` - Namespace CRUD and filtering tests
+- [x] `tests/hurl/19_backup_v2.hurl` - Backup V2 format and namespace filtering tests
+
+### 27.8 Database Migration
+- [x] `migrations/004_namespaces.sql` - GIN index for namespace_ids filtering
 
 ---
 
@@ -738,7 +913,10 @@ Tenant
 ├── Entity[]
 ├── Workflow[]
 ├── AttachmentType[]
-└── Attachment[]
+├── Attachment[]
+├── Job[]
+├── Namespace[]
+└── View[]
 
 User
 ├── tenant_id       → Tenant
@@ -804,6 +982,14 @@ EntityVersion (Scheduling - Milestone 14)
 ├── publish_at        → Optional DateTime
 ├── unpublish_at      → Optional DateTime
 └── scheduled_status  → Computed from dates
+
+Namespace (Milestone 27)
+├── tenant_id         → Tenant
+└── external_id       → Unique per tenant
+
+Entity.namespace_ids[]      → Namespace (many-to-many)
+Attachment.namespace_ids[]  → Namespace (many-to-many)
+View.namespace_ids[]        → Namespace (many-to-many)
 
 Workflow
 ├── tenant_id       → Tenant
@@ -872,8 +1058,21 @@ pmp-cms/
 │   │   │   ├── users.rs
 │   │   │   ├── roles.rs
 │   │   │   ├── user_groups.rs
-│   │   │   └── tags.rs
+│   │   │   ├── tags.rs
+│   │   │   └── backup.rs         # Export/Import/Validate
 │   │   └── dto/
+│   ├── backup/             # Milestone 23
+│   │   ├── mod.rs
+│   │   ├── data.rs         # BackupData, TenantExport, BackupManifest
+│   │   ├── exporter.rs     # Export service
+│   │   ├── importer.rs     # Import service
+│   │   └── archive.rs      # ZIP handling
+│   ├── job/                # Milestone 26
+│   │   ├── mod.rs
+│   │   ├── traits.rs       # JobHandler trait
+│   │   ├── queue.rs        # JobQueue service
+│   │   ├── handler.rs      # Built-in job handlers
+│   │   └── executor.rs     # JobExecutor
 │   ├── domain/
 │   │   ├── mod.rs
 │   │   ├── tenant.rs

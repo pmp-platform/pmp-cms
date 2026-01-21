@@ -94,6 +94,8 @@ pub struct AttachmentResponse {
     pub external_id: String,
     /// Attachment type ID
     pub attachment_type_id: Uuid,
+    /// Namespace IDs
+    pub namespace_ids: Vec<Uuid>,
     /// Original filename
     pub filename: String,
     /// MIME type
@@ -123,6 +125,7 @@ impl AttachmentResponse {
             id: attachment.id,
             external_id: attachment.external_id,
             attachment_type_id: attachment.attachment_type_id,
+            namespace_ids: attachment.namespace_ids,
             filename: attachment.filename,
             mime_type: attachment.mime_type,
             size: attachment.size,
@@ -139,6 +142,8 @@ impl AttachmentResponse {
 pub struct UpdateAttachmentRequest {
     /// New external ID
     pub external_id: Option<String>,
+    /// New namespace IDs or external_ids
+    pub namespace_ids: Option<Vec<String>>,
     /// New metadata
     pub metadata: Option<serde_json::Value>,
 }
@@ -153,6 +158,10 @@ pub struct AttachmentListParams {
     pub attachment_type_id: Option<Uuid>,
     /// Filter by MIME type prefix (e.g., "image/")
     pub mime_type: Option<String>,
+    /// Filter by namespace ID (UUID)
+    pub namespace_id: Option<Uuid>,
+    /// Filter by namespace external ID
+    pub namespace: Option<String>,
 }
 
 impl AttachmentListParams {

@@ -11,6 +11,7 @@ const App = {
     init: function() {
         this.bindEvents();
         this.checkAuthState();
+        this.loadRecentItems();
     },
 
     bindEvents: function() {
@@ -116,7 +117,7 @@ const App = {
     handleHashChange: function() {
         const hash = window.location.hash.substring(1);
         const globalSections = ['storages'];
-        const tenantSections = ['dashboard', 'environments', 'categories', 'entity-types', 'entities', 'tags', 'workflows', 'users', 'roles', 'groups', 'attachment-types', 'attachments'];
+        const tenantSections = ['dashboard', 'environments', 'namespaces', 'categories', 'entity-types', 'entities', 'tags', 'workflows', 'users', 'roles', 'groups', 'webhooks', 'attachment-types', 'attachments'];
 
         if (hash && [...globalSections, ...tenantSections].includes(hash)) {
             this.navigateToSection(hash);
@@ -177,7 +178,13 @@ const App = {
         $('.nav-item').removeClass('active');
         $(`.nav-item[data-section="${section}"]`).addClass('active');
         this.currentSection = section;
+        this.updateBreadcrumbs();
         this.loadSection(section);
+
+        // Show quick search button when tenant is selected
+        if (this.currentTenant) {
+            $('#btn-quick-search').removeClass('hidden');
+        }
     },
 
     updateView: function() {
@@ -187,6 +194,7 @@ const App = {
         const isDashboard = this.currentSection === 'dashboard';
         const isCalendar = this.currentSection === 'calendar';
         const isEntities = this.currentSection === 'entities';
+        const isAttachments = this.currentSection === 'attachments';
         const canShow = hasSection && (hasTenant || isGlobalSection);
         const canCreate = canShow && !isDashboard && !isGlobalSection && !isCalendar;
 
@@ -196,6 +204,7 @@ const App = {
         $('#calendar-container').toggle(canShow && isCalendar);
         $('#btn-create').toggle(canCreate);
         $('#entity-filters').toggle(canShow && isEntities);
+        $('#attachment-filters').toggle(canShow && isAttachments);
     },
 
     loadSection: function(section) {
@@ -209,6 +218,7 @@ const App = {
         const titles = {
             'dashboard': 'Dashboard',
             'environments': 'Environments',
+            'namespaces': 'Namespaces',
             'categories': 'Categories',
             'entity-types': 'Entity Types',
             'entities': 'Entities',
@@ -218,6 +228,7 @@ const App = {
             'users': 'Users',
             'roles': 'Roles',
             'groups': 'User Groups',
+            'webhooks': 'Webhooks',
             'storages': 'Storage Backends',
             'attachment-types': 'Attachment Types',
             'attachments': 'Attachments'
@@ -255,6 +266,11 @@ const App = {
                     data = response.data || response;
                     this.renderEnvironments(data);
                     break;
+                case 'namespaces':
+                    response = await API.namespaces.list(this.currentTenant);
+                    data = response.data || response;
+                    this.renderNamespaces(data);
+                    break;
                 case 'categories':
                     response = await API.categories.list(this.currentTenant);
                     data = response.data || response;
@@ -266,6 +282,7 @@ const App = {
                     this.renderEntityTypes(data);
                     break;
                 case 'entities':
+                    this.loadNamespacesForFilter();
                     response = await API.entities.list(this.currentTenant, this.getEntityFilterParams());
                     data = response.data || response;
                     this.renderEntities(data);
@@ -295,13 +312,19 @@ const App = {
                     data = response.data || response;
                     this.renderGroups(data);
                     break;
+                case 'webhooks':
+                    response = await API.webhooks.list(this.currentTenant);
+                    data = response.data || response;
+                    this.renderWebhooks(data);
+                    break;
                 case 'attachment-types':
                     response = await API.attachmentTypes.list(this.currentTenant);
                     data = response.data || response;
                     this.renderAttachmentTypes(data);
                     break;
                 case 'attachments':
-                    response = await API.attachments.list(this.currentTenant);
+                    this.loadNamespacesForAttachmentFilter();
+                    response = await API.attachments.list(this.currentTenant, this.getAttachmentFilterParams());
                     data = response.data || response;
                     this.renderAttachments(data);
                     break;
@@ -332,19 +355,27 @@ const App = {
         container.html('<div class="text-center py-8 text-gray-500">Loading dashboard...</div>');
 
         try {
-            const [envRes, catRes, typeRes, entRes, tagRes] = await Promise.all([
+            // Load all data in parallel
+            const [envRes, catRes, typeRes, entRes, tagRes, scheduledRes, auditRes] = await Promise.all([
                 API.environments.list(this.currentTenant),
                 API.categories.list(this.currentTenant),
                 API.entityTypes.list(this.currentTenant),
-                API.entities.list(this.currentTenant),
-                API.tags.list(this.currentTenant)
+                API.entities.list(this.currentTenant, { include_scheduled: 'true', include_expired: 'true' }),
+                API.tags.list(this.currentTenant),
+                API.entities.listScheduled(this.currentTenant).catch(() => ({ data: [] })),
+                API.auditLogs.list(this.currentTenant, { limit: 10 }).catch(() => ({ data: [] }))
             ]);
+
+            const entities = entRes.data || entRes;
+            const entityTypes = typeRes.data || typeRes;
+            const scheduledEntities = (scheduledRes.data || scheduledRes).slice(0, 5);
+            const auditLogs = (auditRes.data || auditRes).slice(0, 10);
 
             const stats = {
                 environments: (envRes.data || envRes).length,
                 categories: (catRes.data || catRes).length,
-                entityTypes: (typeRes.data || typeRes).length,
-                entities: (entRes.data || entRes).length,
+                entityTypes: entityTypes.length,
+                entities: entities.length,
                 tags: (tagRes.data || tagRes).length
             };
 
@@ -371,51 +402,149 @@ const App = {
                 </a>
             `).join('');
 
-            const recentEntities = (entRes.data || entRes).slice(0, 5);
-            const recentHtml = recentEntities.length > 0 ? `
-                <div class="bg-white rounded-lg shadow p-6">
-                    <h3 class="text-lg font-semibold mb-4">Recent Entities</h3>
-                    <ul class="divide-y">
-                        ${recentEntities.map(e => `
-                            <li class="py-2 flex justify-between items-center">
-                                <span class="font-medium">${e.external_id}</span>
-                                <span class="text-sm px-2 py-1 rounded ${this.getStatusClass(e.status)}">${e.status || 'draft'}</span>
-                            </li>
-                        `).join('')}
-                    </ul>
-                </div>
-            ` : '';
+            // Scheduled content widget
+            const scheduledHtml = scheduledEntities.length > 0 ? scheduledEntities.map(e => {
+                const date = e.publish_at ? new Date(e.publish_at) : null;
+                const dateStr = date ? date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '-';
+                return `
+                    <li class="py-2 flex justify-between items-center">
+                        <div>
+                            <span class="font-medium">${e.external_id}</span>
+                            <span class="text-xs text-gray-500 ml-2">${dateStr}</span>
+                        </div>
+                        <span class="text-xs px-2 py-1 rounded bg-blue-100 text-blue-800">Scheduled</span>
+                    </li>
+                `;
+            }).join('') : '<li class="py-2 text-gray-500 text-sm">No scheduled content</li>';
+
+            // Activity feed
+            const activityHtml = auditLogs.length > 0 ? auditLogs.map(log => {
+                const actionColors = {
+                    create: 'text-green-600',
+                    update: 'text-blue-600',
+                    delete: 'text-red-600',
+                    login: 'text-purple-600',
+                    logout: 'text-gray-600'
+                };
+                const actionColor = actionColors[log.action] || 'text-gray-600';
+                const timeAgo = this.formatRelativeTime(log.created_at);
+                return `
+                    <li class="py-2 flex items-start gap-2">
+                        <span class="text-xs font-medium ${actionColor} uppercase w-16">${log.action}</span>
+                        <div class="flex-1">
+                            <span class="text-sm text-gray-700">${log.resource_type}</span>
+                            <span class="text-xs text-gray-400 ml-2">${timeAgo}</span>
+                        </div>
+                    </li>
+                `;
+            }).join('') : '<li class="py-2 text-gray-500 text-sm">No recent activity</li>';
 
             container.html(`
                 <div class="space-y-6">
+                    <!-- Stat Cards -->
                     <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
                         ${cardsHtml}
                     </div>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        ${recentHtml}
+
+                    <!-- Charts Row -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         <div class="bg-white rounded-lg shadow p-6">
-                            <h3 class="text-lg font-semibold mb-4">Quick Actions</h3>
+                            <div style="height: 200px;">
+                                <canvas id="chart-status"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <div style="height: 200px;">
+                                <canvas id="chart-types"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <div style="height: 200px;">
+                                <canvas id="chart-schedule"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Widgets Row -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Scheduled Content -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <span>&#128197;</span> Upcoming Publications
+                            </h3>
+                            <ul class="divide-y">${scheduledHtml}</ul>
+                            <a href="#calendar" class="block mt-4 text-sm text-blue-600 hover:text-blue-800">View calendar &rarr;</a>
+                        </div>
+
+                        <!-- Activity Feed -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <span>&#128200;</span> Recent Activity
+                            </h3>
+                            <ul class="divide-y max-h-64 overflow-y-auto">${activityHtml}</ul>
+                        </div>
+
+                        <!-- Quick Actions -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                                <span>&#9889;</span> Quick Actions
+                            </h3>
                             <div class="space-y-2">
                                 <button onclick="window.location.hash='entities'; setTimeout(() => App.showCreateModal(), 100);"
-                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100">
-                                    + Create Entity
+                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100 flex items-center gap-2">
+                                    <span class="text-gray-400">+</span> Create Entity
                                 </button>
                                 <button onclick="window.location.hash='categories'; setTimeout(() => App.showCreateModal(), 100);"
-                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100">
-                                    + Create Category
+                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100 flex items-center gap-2">
+                                    <span class="text-gray-400">+</span> Create Category
                                 </button>
-                                <button onclick="window.location.hash='entity-types'; setTimeout(() => App.showCreateModal(), 100);"
-                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100">
-                                    + Create Entity Type
+                                <button onclick="window.location.hash='attachments'; setTimeout(() => $('#upload-form').show(), 100);"
+                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100 flex items-center gap-2">
+                                    <span class="text-gray-400">&#128206;</span> Upload Attachment
+                                </button>
+                                <button onclick="App.showScheduledEntities();"
+                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100 flex items-center gap-2">
+                                    <span class="text-gray-400">&#128197;</span> View Scheduled
+                                </button>
+                                <button onclick="if(typeof QuickSearch !== 'undefined') QuickSearch.open();"
+                                    class="w-full text-left px-4 py-2 rounded hover:bg-gray-100 flex items-center gap-2">
+                                    <span class="text-gray-400">&#128269;</span> Quick Search <span class="kbd ml-auto">Ctrl+K</span>
                                 </button>
                             </div>
                         </div>
                     </div>
                 </div>
             `);
+
+            // Initialize charts after DOM is rendered
+            setTimeout(() => {
+                if (typeof DashboardCharts !== 'undefined') {
+                    DashboardCharts.createStatusChart('chart-status', entities);
+                    DashboardCharts.createTypeChart('chart-types', entities, entityTypes);
+                    DashboardCharts.createScheduleChart('chart-schedule', entities);
+                }
+            }, 100);
         } catch (e) {
             container.html(`<div class="text-center py-8 text-red-500">Failed to load dashboard: ${e.message || 'Unknown error'}</div>`);
         }
+    },
+
+    formatRelativeTime: function(dateStr) {
+        if (!dateStr) return '';
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diff = now - date;
+        const minutes = Math.floor(diff / (1000 * 60));
+        const hours = Math.floor(diff / (1000 * 60 * 60));
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+        if (minutes < 1) return 'just now';
+        if (minutes === 1) return '1 min ago';
+        if (minutes < 60) return `${minutes} min ago`;
+        if (hours === 1) return '1 hour ago';
+        if (hours < 24) return `${hours} hours ago`;
+        if (days === 1) return '1 day ago';
+        return `${days} days ago`;
     },
 
     renderCalendar: async function() {
@@ -931,6 +1060,333 @@ const App = {
         }
     },
 
+    // ===== Bulk Status Change =====
+
+    applyBulkStatus: async function(status) {
+        if (!status) return;
+
+        if (this.selectedEntityIds.length === 0) {
+            this.showToast('No entities selected', 'error');
+            $('#bulk-status-select').val('');
+            return;
+        }
+
+        const count = this.selectedEntityIds.length;
+
+        if (!confirm(`Change status to "${status}" for ${count} entities?`)) {
+            $('#bulk-status-select').val('');
+            return;
+        }
+
+        try {
+            let successCount = 0;
+            let failCount = 0;
+
+            for (const entityId of this.selectedEntityIds) {
+                try {
+                    const entity = await API.entities.get(this.currentTenant, entityId);
+                    await API.entities.update(this.currentTenant, entityId, {
+                        ...entity,
+                        status: status
+                    });
+                    successCount++;
+                } catch (e) {
+                    failCount++;
+                }
+            }
+
+            this.clearEntitySelection();
+            $('#bulk-status-select').val('');
+
+            if (failCount > 0) {
+                this.showToast(`Updated ${successCount} entities, ${failCount} failed`, 'error');
+            } else {
+                this.showToast(`Updated ${successCount} entities to "${status}"`, 'success');
+            }
+
+            this.loadData('entities');
+        } catch (e) {
+            this.showToast('Failed to update status', 'error');
+            $('#bulk-status-select').val('');
+        }
+    },
+
+    // ===== Bulk Delete =====
+
+    showBulkDeleteModal: function() {
+        const count = this.selectedEntityIds.length;
+
+        if (count === 0) {
+            this.showToast('No entities selected', 'error');
+            return;
+        }
+
+        $('#bulk-delete-message').text(`Are you sure you want to delete ${count} ${count === 1 ? 'item' : 'items'}?`);
+        $('#bulk-delete-modal').addClass('show');
+    },
+
+    hideBulkDeleteModal: function() {
+        $('#bulk-delete-modal').removeClass('show');
+    },
+
+    confirmBulkDelete: async function() {
+        const count = this.selectedEntityIds.length;
+
+        if (count === 0) {
+            this.hideBulkDeleteModal();
+            return;
+        }
+
+        try {
+            let successCount = 0;
+            let failCount = 0;
+
+            for (const entityId of this.selectedEntityIds) {
+                try {
+                    await API.entities.delete(this.currentTenant, entityId);
+                    successCount++;
+                } catch (e) {
+                    failCount++;
+                }
+            }
+
+            this.hideBulkDeleteModal();
+            this.clearEntitySelection();
+
+            if (failCount > 0) {
+                this.showToast(`Deleted ${successCount} entities, ${failCount} failed`, 'error');
+            } else {
+                this.showToast(`Deleted ${successCount} entities`, 'success');
+            }
+
+            this.loadData('entities');
+        } catch (e) {
+            this.showToast('Failed to delete entities', 'error');
+        }
+    },
+
+    // ===== Bulk Promote =====
+
+    showBulkPromoteModal: async function() {
+        const count = this.selectedEntityIds.length;
+
+        if (count === 0) {
+            this.showToast('No entities selected', 'error');
+            return;
+        }
+
+        try {
+            await this.loadEnvironmentsCache();
+            const allEnvs = Object.values(this.environmentsCache);
+
+            if (allEnvs.length === 0) {
+                this.showToast('No environments available. Create one first.', 'error');
+                return;
+            }
+
+            const checkboxesHtml = allEnvs.map(env => `
+                <label class="flex items-center gap-2 p-2 rounded hover:bg-gray-50 cursor-pointer">
+                    <input type="checkbox" class="bulk-promote-env-checkbox" value="${env.id}">
+                    <span>${env.name}</span>
+                </label>
+            `).join('');
+
+            $('#bulk-promote-info').text(`Promote ${count} entities to selected environments`);
+            $('#bulk-promote-environments').html(checkboxesHtml);
+            $('#bulk-promote-error').addClass('hidden');
+            $('#bulk-promote-modal').addClass('show');
+        } catch (e) {
+            this.showToast('Failed to load environments', 'error');
+        }
+    },
+
+    hideBulkPromoteModal: function() {
+        $('#bulk-promote-modal').removeClass('show');
+    },
+
+    confirmBulkPromote: async function() {
+        const envIds = [];
+        $('.bulk-promote-env-checkbox:checked').each((_, cb) => {
+            envIds.push($(cb).val());
+        });
+
+        if (envIds.length === 0) {
+            $('#bulk-promote-error').text('Please select at least one environment').removeClass('hidden');
+            return;
+        }
+
+        try {
+            let successCount = 0;
+            let failCount = 0;
+
+            for (const entityId of this.selectedEntityIds) {
+                try {
+                    const entity = await API.entities.get(this.currentTenant, entityId);
+
+                    for (const envId of envIds) {
+                        try {
+                            await API.entities.promote(this.currentTenant, entityId, {
+                                version: entity.version,
+                                environment_id: envId
+                            });
+                        } catch (e) {
+                            // Environment might already be assigned
+                        }
+                    }
+                    successCount++;
+                } catch (e) {
+                    failCount++;
+                }
+            }
+
+            this.hideBulkPromoteModal();
+            this.clearEntitySelection();
+
+            if (failCount > 0) {
+                this.showToast(`Promoted ${successCount} entities, ${failCount} failed`, 'error');
+            } else {
+                this.showToast(`Promoted ${successCount} entities to selected environments`, 'success');
+            }
+
+            this.loadData('entities');
+        } catch (e) {
+            this.showToast('Failed to promote entities', 'error');
+        }
+    },
+
+    // ===== Breadcrumb Navigation =====
+
+    updateBreadcrumbs: function() {
+        const $nav = $('#breadcrumb-nav');
+
+        if (!this.currentSection || this.currentSection === 'dashboard') {
+            $nav.addClass('hidden');
+            return;
+        }
+
+        const titles = {
+            'environments': 'Environments',
+            'namespaces': 'Namespaces',
+            'categories': 'Categories',
+            'entity-types': 'Entity Types',
+            'entities': 'Entities',
+            'calendar': 'Calendar',
+            'tags': 'Tags',
+            'workflows': 'Workflows',
+            'users': 'Users',
+            'roles': 'Roles',
+            'groups': 'User Groups',
+            'webhooks': 'Webhooks',
+            'storages': 'Storage Backends',
+            'caches': 'Cache Backends',
+            'attachment-types': 'Attachment Types',
+            'attachments': 'Attachments'
+        };
+
+        const sectionTitle = titles[this.currentSection] || this.currentSection;
+        let breadcrumbs = `
+            <span class="breadcrumb-item cursor-pointer hover:text-blue-600" onclick="App.navigateToSection('dashboard')">Dashboard</span>
+            <span class="breadcrumb-item text-gray-700">${sectionTitle}</span>
+        `;
+
+        $nav.html(breadcrumbs).removeClass('hidden');
+    },
+
+    // ===== Recent Items =====
+
+    recentItems: [],
+
+    addToRecentItems: function(item) {
+        // Remove duplicates
+        this.recentItems = this.recentItems.filter(r =>
+            !(r.type === item.type && r.id === item.id)
+        );
+
+        // Add to front
+        this.recentItems.unshift(item);
+
+        // Keep only last 10
+        this.recentItems = this.recentItems.slice(0, 10);
+
+        // Save to localStorage
+        try {
+            localStorage.setItem('pmp_recent_items', JSON.stringify(this.recentItems));
+        } catch (e) {
+            console.error('Failed to save recent items:', e);
+        }
+
+        // Update sidebar
+        this.renderRecentItemsSidebar();
+    },
+
+    loadRecentItems: function() {
+        try {
+            const stored = localStorage.getItem('pmp_recent_items');
+
+            if (stored) {
+                this.recentItems = JSON.parse(stored);
+                this.renderRecentItemsSidebar();
+            }
+        } catch (e) {
+            this.recentItems = [];
+        }
+    },
+
+    renderRecentItemsSidebar: function() {
+        const $sidebar = $('#recent-items-sidebar');
+        const $list = $('#recent-items-list');
+
+        if (this.recentItems.length === 0) {
+            $sidebar.addClass('hidden');
+            return;
+        }
+
+        $sidebar.removeClass('hidden');
+
+        const icons = {
+            'entities': '&#128196;',
+            'categories': '&#128193;',
+            'tags': '&#127991;',
+            'entity-types': '&#128220;',
+            'users': '&#128100;',
+            'workflows': '&#128257;',
+            'attachments': '&#128206;',
+            'environments': '&#127760;'
+        };
+
+        const html = this.recentItems.slice(0, 5).map((item, index) => {
+            const icon = icons[item.type] || '&#128196;';
+            return `
+                <li class="recent-item px-2 py-1 rounded cursor-pointer text-sm text-gray-600 flex items-center gap-2"
+                    onclick="App.navigateToRecentItem(${index})">
+                    <span class="text-gray-400">${icon}</span>
+                    <span class="truncate flex-1">${this.escapeHtml(item.title)}</span>
+                </li>
+            `;
+        }).join('');
+
+        $list.html(html);
+    },
+
+    navigateToRecentItem: function(index) {
+        const item = this.recentItems[index];
+
+        if (!item) return;
+
+        window.location.hash = item.type;
+        setTimeout(() => this.editItem(item.id), 100);
+    },
+
+    escapeHtml: function(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    },
+
     renderEntityActions: function(id, version) {
         return `
             <td class="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
@@ -1051,9 +1507,14 @@ const App = {
 
     getEntityFilterParams: function() {
         const params = {};
+        const namespace = $('#filter-namespace').val();
         const scheduledStatus = $('#filter-scheduled-status').val();
         const status = $('#filter-status').val();
         const includeExpired = $('#filter-include-expired').is(':checked');
+
+        if (namespace) {
+            params.namespace = namespace;
+        }
 
         if (scheduledStatus) {
             params.scheduled_status = scheduledStatus;
@@ -1076,7 +1537,64 @@ const App = {
         }
     },
 
+    loadNamespacesForFilter: async function() {
+        if (!this.currentTenant) return;
+
+        try {
+            const response = await API.namespaces.list(this.currentTenant);
+            const namespaces = response.data || response;
+            const select = $('#filter-namespace');
+            select.find('option:not(:first)').remove();
+
+            namespaces.forEach(ns => {
+                select.append(`<option value="${ns.external_id}">${ns.name}</option>`);
+            });
+        } catch (e) {
+            console.error('Failed to load namespaces for filter:', e);
+        }
+    },
+
+    loadNamespacesForAttachmentFilter: async function() {
+        if (!this.currentTenant) return;
+
+        try {
+            const response = await API.namespaces.list(this.currentTenant);
+            const namespaces = response.data || response;
+            const select = $('#attachment-filter-namespace');
+            select.find('option:not(:first)').remove();
+
+            namespaces.forEach(ns => {
+                select.append(`<option value="${ns.external_id}">${ns.name}</option>`);
+            });
+        } catch (e) {
+            console.error('Failed to load namespaces for attachment filter:', e);
+        }
+    },
+
+    getAttachmentFilterParams: function() {
+        const params = {};
+        const namespace = $('#attachment-filter-namespace').val();
+
+        if (namespace) {
+            params.namespace = namespace;
+        }
+
+        return Object.keys(params).length > 0 ? params : null;
+    },
+
+    applyAttachmentFilters: function() {
+        if (this.currentSection === 'attachments') {
+            this.loadData('attachments');
+        }
+    },
+
+    clearAttachmentFilters: function() {
+        $('#attachment-filter-namespace').val('');
+        this.applyAttachmentFilters();
+    },
+
     clearEntityFilters: function() {
+        $('#filter-namespace').val('');
         $('#filter-scheduled-status').val('');
         $('#filter-status').val('');
         $('#filter-include-expired').prop('checked', false);
@@ -1531,6 +2049,19 @@ const App = {
             $('#modal-title').text(`Edit ${this.getSectionTitle()}`);
             this.renderModalForm(item);
             this.showModal();
+
+            // Track recently viewed/edited item
+            this.addToRecentItems({
+                type: this.currentSection,
+                id: item.id,
+                title: item.external_id || item.name || item.email || item.filename || 'Item',
+                subtitle: this.getSectionTitle()
+            });
+
+            // Check for autosave draft
+            if (typeof Autosave !== 'undefined') {
+                setTimeout(() => Autosave.promptRestoreDraft(), 200);
+            }
         } catch (e) {
             this.showToast('Failed to load item', 'error');
         }
@@ -1574,6 +2105,12 @@ const App = {
                 case 'groups':
                     await API.groups.delete(this.currentTenant, this.editingItem.id);
                     break;
+                case 'namespaces':
+                    await API.namespaces.delete(this.currentTenant, this.editingItem.id);
+                    break;
+                case 'webhooks':
+                    await API.webhooks.delete(this.currentTenant, this.editingItem.id);
+                    break;
                 case 'attachment-types':
                     await API.attachmentTypes.delete(this.currentTenant, this.editingItem.id);
                     break;
@@ -1593,6 +2130,7 @@ const App = {
     getSectionTitle: function() {
         const titles = {
             'environments': 'Environment',
+            'namespaces': 'Namespace',
             'categories': 'Category',
             'entity-types': 'Entity Type',
             'entities': 'Entity',
@@ -1601,6 +2139,7 @@ const App = {
             'users': 'User',
             'roles': 'Role',
             'groups': 'User Group',
+            'webhooks': 'Webhook',
             'attachment-types': 'Attachment Type',
             'attachments': 'Attachment'
         };
@@ -1637,6 +2176,12 @@ const App = {
                 break;
             case 'groups':
                 html = this.renderGroupForm(item);
+                break;
+            case 'namespaces':
+                html = this.renderNamespaceForm(item);
+                break;
+            case 'webhooks':
+                html = this.renderWebhookForm(item);
                 break;
             case 'attachment-types':
                 html = this.renderAttachmentTypeForm(item);
@@ -2072,6 +2617,160 @@ const App = {
         `;
     },
 
+    // ===== Namespaces =====
+
+    renderNamespaces: function(data) {
+        this.renderTableHeader(['External ID', 'Name', 'Description']);
+        const tbody = $('#table-body');
+        tbody.empty();
+
+        if (data.length === 0) {
+            $('#empty-state').show();
+            $('table').hide();
+            return;
+        }
+
+        $('#empty-state').hide();
+        $('table').show();
+
+        data.forEach(item => {
+            tbody.append(`
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.external_id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.name}</td>
+                    <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">${item.description || '-'}</td>
+                    ${this.renderActions(item.id)}
+                </tr>
+            `);
+        });
+    },
+
+    renderNamespaceForm: function(item) {
+        return `
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">External ID</label>
+                    <input type="text" id="form-external-id" value="${item?.external_id || ''}"
+                        class="w-full border rounded px-3 py-2" placeholder="my-namespace">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+                    <input type="text" id="form-name" value="${item?.name || ''}"
+                        class="w-full border rounded px-3 py-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                    <textarea id="form-description" class="w-full border rounded px-3 py-2" rows="3">${item?.description || ''}</textarea>
+                </div>
+            </div>
+        `;
+    },
+
+    // ===== Webhooks =====
+
+    renderWebhooks: function(data) {
+        this.renderTableHeader(['External ID', 'Name', 'URL', 'Events', 'Status']);
+        const tbody = $('#table-body');
+        tbody.empty();
+
+        if (data.length === 0) {
+            $('#empty-state').show();
+            $('table').hide();
+            return;
+        }
+
+        $('#empty-state').hide();
+        $('table').show();
+
+        data.forEach(item => {
+            const statusClass = item.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800';
+            const statusText = item.is_active ? 'Active' : 'Inactive';
+            const eventsDisplay = item.events?.length > 2
+                ? `${item.events.slice(0, 2).join(', ')}...`
+                : (item.events?.join(', ') || '*');
+
+            tbody.append(`
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.external_id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.name}</td>
+                    <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">${item.url}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${eventsDisplay}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded ${statusClass}">${statusText}</span>
+                    </td>
+                    <td class="px-6 py-4 text-right text-sm font-medium">
+                        <button class="text-green-600 hover:text-green-900 mr-3" onclick="App.testWebhook('${item.id}')">Test</button>
+                        <button class="text-blue-600 hover:text-blue-900 mr-3" onclick="App.editItem('${item.id}')">Edit</button>
+                        <button class="text-red-600 hover:text-red-900" onclick="App.deleteItem('${item.id}')">Delete</button>
+                    </td>
+                </tr>
+            `);
+        });
+    },
+
+    renderWebhookForm: function(item) {
+        const eventsStr = item?.events ? item.events.join(', ') : '*';
+        const headersStr = item?.headers ? JSON.stringify(item.headers, null, 2) : '';
+
+        return `
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">External ID</label>
+                    <input type="text" id="form-external-id" value="${item?.external_id || ''}"
+                        class="w-full border rounded px-3 py-2" placeholder="my-webhook">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+                    <input type="text" id="form-name" value="${item?.name || ''}"
+                        class="w-full border rounded px-3 py-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">URL *</label>
+                    <input type="url" id="form-url" value="${item?.url || ''}"
+                        class="w-full border rounded px-3 py-2" placeholder="https://example.com/webhook" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Events</label>
+                    <input type="text" id="form-events" value="${eventsStr}"
+                        class="w-full border rounded px-3 py-2" placeholder="entity.created, entity.updated">
+                    <p class="text-xs text-gray-500 mt-1">Comma-separated. Use * for all events. Events: entity.*, category.*, workflow.transition</p>
+                </div>
+                <div>
+                    <label class="flex items-center text-sm font-medium text-gray-700">
+                        <input type="checkbox" id="form-is-active" ${item?.is_active !== false ? 'checked' : ''} class="mr-2">
+                        Active
+                    </label>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Custom Headers (JSON)</label>
+                    <textarea id="form-headers" class="w-full border rounded px-3 py-2 font-mono text-sm" rows="3" placeholder='{"X-Custom-Header": "value"}'>${headersStr}</textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Timeout (seconds)</label>
+                        <input type="number" id="form-timeout" value="${item?.timeout_secs || 30}"
+                            class="w-full border rounded px-3 py-2" min="1" max="120">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Max Retries</label>
+                        <input type="number" id="form-max-retries" value="${item?.max_retries || 3}"
+                            class="w-full border rounded px-3 py-2" min="0" max="10">
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    testWebhook: async function(id) {
+        try {
+            this.showToast('Sending test webhook...', 'success');
+            await API.webhooks.test(this.currentTenant, id);
+            this.showToast('Test webhook sent successfully', 'success');
+        } catch (e) {
+            this.showToast(`Failed to send test webhook: ${e.message || 'Unknown error'}`, 'error');
+        }
+    },
+
     saveItem: async function() {
         // Handle special save actions
         if (this.editingItem && this.editingItem.action === 'import-translations') {
@@ -2088,6 +2787,11 @@ const App = {
                 await this.updateItem(data);
             } else {
                 await this.createItem(data);
+            }
+
+            // Clear any autosaved draft on successful save
+            if (typeof Autosave !== 'undefined') {
+                Autosave.clearDraft();
             }
 
             this.hideModal();
@@ -2305,6 +3009,63 @@ const App = {
                 }
                 break;
 
+            case 'namespaces':
+                data.name = $('#form-name').val().trim();
+                data.description = $('#form-description').val().trim() || null;
+
+                if (!data.name) {
+                    this.showToast('Name is required', 'error');
+                    return null;
+                }
+                break;
+
+            case 'webhooks':
+                data.name = $('#form-name').val().trim();
+                data.url = $('#form-url').val().trim();
+                data.is_active = $('#form-is-active').is(':checked');
+
+                const eventsStr = $('#form-events').val().trim();
+
+                if (eventsStr) {
+                    data.events = eventsStr.split(',').map(s => s.trim()).filter(s => s);
+                } else {
+                    data.events = ['*'];
+                }
+
+                const headersStr = $('#form-headers').val().trim();
+
+                if (headersStr) {
+                    try {
+                        data.headers = JSON.parse(headersStr);
+                    } catch (e) {
+                        this.showToast('Invalid JSON in headers', 'error');
+                        return null;
+                    }
+                }
+
+                const timeoutSecs = parseInt($('#form-timeout').val());
+
+                if (timeoutSecs) {
+                    data.timeout_secs = timeoutSecs;
+                }
+
+                const maxRetries = parseInt($('#form-max-retries').val());
+
+                if (maxRetries !== undefined && !isNaN(maxRetries)) {
+                    data.max_retries = maxRetries;
+                }
+
+                if (!data.name) {
+                    this.showToast('Name is required', 'error');
+                    return null;
+                }
+
+                if (!data.url) {
+                    this.showToast('URL is required', 'error');
+                    return null;
+                }
+                break;
+
             case 'attachment-types':
                 data.name = $('#form-name').val().trim();
                 data.description = $('#form-description').val().trim() || null;
@@ -2373,6 +3134,10 @@ const App = {
                 return API.roles.create(this.currentTenant, data);
             case 'groups':
                 return API.groups.create(this.currentTenant, data);
+            case 'namespaces':
+                return API.namespaces.create(this.currentTenant, data);
+            case 'webhooks':
+                return API.webhooks.create(this.currentTenant, data);
             case 'attachment-types':
                 return API.attachmentTypes.create(this.currentTenant, data);
             case 'attachments':
@@ -2403,6 +3168,10 @@ const App = {
                 return API.roles.update(this.currentTenant, this.editingItem.id, data);
             case 'groups':
                 return API.groups.update(this.currentTenant, this.editingItem.id, data);
+            case 'namespaces':
+                return API.namespaces.update(this.currentTenant, this.editingItem.id, data);
+            case 'webhooks':
+                return API.webhooks.update(this.currentTenant, this.editingItem.id, data);
             case 'attachment-types':
                 return API.attachmentTypes.update(this.currentTenant, this.editingItem.id, data);
             case 'attachments':
@@ -2504,6 +3273,17 @@ const App = {
     hideModal: function() {
         $('#modal').removeClass('show');
         $('#modal-save').show();
+
+        // Clean up rich text editors
+        if (typeof RichText !== 'undefined') {
+            RichText.destroyAll();
+        }
+
+        // Cancel autosave
+        if (typeof Autosave !== 'undefined') {
+            Autosave.cancel();
+        }
+
         this.editingItem = null;
     },
 
@@ -2573,6 +3353,11 @@ const App = {
         if (!entityTypeId) {
             $('#dynamic-form-container').html('');
             $('#form-data').closest('div').show();
+
+            // Destroy any existing rich text editors
+            if (typeof RichText !== 'undefined') {
+                RichText.destroyAll();
+            }
             return;
         }
 
@@ -2587,9 +3372,41 @@ const App = {
             if (typeof AttachmentPicker !== 'undefined') {
                 AttachmentPicker.initializePreviews();
             }
+
+            // Initialize rich text editors
+            if (typeof RichText !== 'undefined') {
+                setTimeout(() => {
+                    $('#dynamic-form-container [data-rich-text="true"]').each((_, input) => {
+                        const fieldName = $(input).data('field');
+                        const value = $(input).val() || this.editingItem?.data?.[fieldName] || '';
+                        RichText.initEditor(fieldName, value);
+                    });
+                }, 100);
+            }
+
+            // Initialize drag-and-drop for form groups if Sortable is available
+            if (typeof Sortable !== 'undefined') {
+                this.initFormSortable();
+            }
         } else {
             $('#dynamic-form-container').html('');
             $('#form-data').closest('div').show();
+        }
+    },
+
+    initFormSortable: function() {
+        const $container = $('#dynamic-form-container');
+        const $groups = $container.find('.border.rounded-lg.overflow-hidden');
+
+        if ($groups.length > 1) {
+            new Sortable($container[0], {
+                animation: 150,
+                handle: '.bg-gray-100',
+                ghostClass: 'opacity-50',
+                onEnd: () => {
+                    // Field order changed - could save this preference
+                }
+            });
         }
     },
 
@@ -2598,7 +3415,13 @@ const App = {
         $('#dynamic-form-container [data-field]').each(function() {
             const field = $(this).data('field');
             const type = $(this).data('type') || 'string';
+            const isRichText = $(this).data('rich-text') === true;
             let value = $(this).val();
+
+            // Get rich text content from Quill editor if applicable
+            if (isRichText && typeof RichText !== 'undefined' && RichText.editors[field]) {
+                value = RichText.getHtml(field);
+            }
 
             if (type === 'number' || type === 'integer') {
                 value = value === '' ? null : Number(value);
@@ -3440,9 +4263,19 @@ const SchemaForm = {
 
         switch (widgetType) {
             case 'textarea':
-            case 'rich-text':
                 inputHtml = `<textarea data-field="${name}" data-type="${dataType}" class="w-full border rounded px-3 py-2" rows="4" placeholder="${placeholder}">${valueStr}</textarea>`;
                 break;
+
+            case 'rich-text':
+                const escapedValue = String(valueStr || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+                return `
+                    <div class="rich-text-field">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">${label}${requiredMark}</label>
+                        <input type="hidden" data-field="${name}" data-type="${dataType}" data-rich-text="true" value="${escapedValue}">
+                        <div id="quill-${name}" class="bg-white border rounded">${valueStr}</div>
+                        ${propSchema.description ? `<p class="text-xs text-gray-500 mt-1">${propSchema.description}</p>` : ''}
+                    </div>
+                `;
 
             case 'number':
             case 'spinner':

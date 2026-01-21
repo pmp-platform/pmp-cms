@@ -360,6 +360,9 @@ pub struct Entity {
     pub tenant_id: Uuid,
     pub external_id: String,
     pub entity_type_id: Uuid,
+    /// Namespace IDs this entity belongs to
+    #[serde(default)]
+    pub namespace_ids: Vec<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -368,11 +371,13 @@ impl Entity {
     pub fn new(tenant_id: Uuid, entity_type_id: Uuid) -> Self {
         let id = Uuid::new_v4();
         let now = Utc::now();
+
         Self {
             id,
             tenant_id,
             external_id: id.to_string(),
             entity_type_id,
+            namespace_ids: Vec::new(),
             created_at: now,
             updated_at: now,
         }

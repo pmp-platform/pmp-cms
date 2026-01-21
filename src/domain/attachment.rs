@@ -81,6 +81,9 @@ pub struct Attachment {
     pub tenant_id: Uuid,
     pub external_id: String,
     pub attachment_type_id: Uuid,
+    /// Namespace IDs this attachment belongs to
+    #[serde(default)]
+    pub namespace_ids: Vec<Uuid>,
     /// Original filename
     pub filename: String,
     /// MIME type of the file
@@ -106,19 +109,21 @@ impl Attachment {
         storage_path: String,
     ) -> Self {
         let id = Uuid::new_v4();
+        let now = Utc::now();
 
         Self {
             id,
             tenant_id,
             external_id: id.to_string(),
             attachment_type_id,
+            namespace_ids: Vec::new(),
             filename,
             mime_type,
             size,
             storage_path,
             metadata: serde_json::Value::Object(serde_json::Map::new()),
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: now,
+            updated_at: now,
             created_by: None,
         }
     }

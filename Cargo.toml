@@ -8,7 +8,7 @@ edition = "2021"
 axum = { version = "0.7", features = ["macros", "multipart"] }
 tokio = { version = "1", features = ["full"] }
 tower = "0.4"
-tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+tower-http = { version = "0.5", features = ["cors", "fs", "trace", "compression-gzip", "compression-br"] }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
@@ -27,12 +27,23 @@ chrono = { version = "0.4", features = ["serde"] }
 thiserror = "1"
 anyhow = "1"
 async-trait = "0.1"
+rand = "0.9"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
 
 # CLI
 clap = { version = "4", features = ["derive"] }
 
+# Cron scheduling
+cron = "0.12"
+
 # YAML
 serde_yaml = "0.9"
+
+# ZIP archives for backup
+zip = "2.1"
 
 # JSON Schema validation
 jsonschema = "0.18"
@@ -43,6 +54,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Rate limiting
 governor = "0.6"
+
+# HTTP client for webhooks
+reqwest = { version = "0.12", features = ["json"] }
 
 # OpenAPI documentation
 utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }

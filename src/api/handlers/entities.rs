@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use std::sync::Arc as StdArc;
 
+use super::namespaces::resolve_namespace_ids;
 use super::paths::{TenantPath, TenantResourcePath, TenantVersionPath};
 use crate::{
     api::dto::{
@@ -19,7 +20,7 @@ use crate::{
     },
     domain::{
         is_valid_locale, Category, Entity, EntityStatus, EntityTranslation, EntityType,
-        EntityTypeVersion, EntityVersion, Environment, ScheduledStatus, Tenant,
+        EntityTypeVersion, EntityVersion, Environment, Namespace, ScheduledStatus, Tenant,
     },
     error::{AppError, AppResult},
     schema::validate_against_schema,
@@ -238,6 +239,33 @@ async fn should_include_entity(
 ) -> AppResult<bool> {
     let storage = state.storage.default_storage()?;
 
+    // Filter by namespace
+    if let Some(namespace_id) = params.namespace_id {
+        if !entity.namespace_ids.contains(&namespace_id) {
+            return Ok(false);
+        }
+    }
+
+    // Filter by namespace external_id
+    if let Some(ref namespace_ext) = params.namespace {
+        let namespaces: Vec<Namespace> = storage
+            .list_typed(Namespace::collection_name(), &QueryParams::default())
+            .await?;
+
+        let ns = namespaces
+            .into_iter()
+            .find(|ns| ns.external_id == *namespace_ext && ns.tenant_id == entity.tenant_id);
+
+        match ns {
+            Some(ns) => {
+                if !entity.namespace_ids.contains(&ns.id) {
+                    return Ok(false);
+                }
+            }
+            None => return Ok(false),
+        }
+    }
+
     // Filter by status
     if let Some(ref status_filter) = params.status {
         let entity_status = version.status.to_string();
@@ -423,6 +451,11 @@ pub async fn create_entity(
         entity.external_id = ext_id.clone();
     }
 
+    // Resolve namespace_ids from external_ids or UUIDs
+    if let Some(ref ns_ids) = req.namespace_ids {
+        entity.namespace_ids = resolve_namespace_ids(&state, tenant_id, ns_ids).await?;
+    }
+
     entity_storage
         .create_typed(Entity::collection_name(), entity.id, &entity)
         .await?;
@@ -483,6 +516,11 @@ pub async fn update_entity(
     if let Some(ref ext_id) = req.external_id {
         validate_external_id(ext_id)?;
         entity.external_id = ext_id.clone();
+    }
+
+    // Resolve and update namespace_ids
+    if let Some(ref ns_ids) = req.namespace_ids {
+        entity.namespace_ids = resolve_namespace_ids(&state, tenant_id, ns_ids).await?;
     }
 
     entity.updated_at = Utc::now();

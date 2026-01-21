@@ -234,7 +234,7 @@ Content-Type: application/json
     "external_id": "invalid",
     "schema": "not a valid schema"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Delete entity type

@@ -13,6 +13,8 @@ pub struct CreateEnvironmentRequest {
     pub external_id: Option<String>,
     /// Optional description
     pub description: Option<String>,
+    /// Whether this environment's content is publicly accessible (default: false)
+    pub is_public: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -23,6 +25,8 @@ pub struct UpdateEnvironmentRequest {
     pub external_id: Option<String>,
     /// New description
     pub description: Option<String>,
+    /// Whether this environment's content is publicly accessible
+    pub is_public: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -35,6 +39,8 @@ pub struct EnvironmentResponse {
     pub name: String,
     /// Optional description
     pub description: Option<String>,
+    /// Whether this environment's content is publicly accessible
+    pub is_public: bool,
     /// Creation timestamp
     pub created_at: DateTime<Utc>,
     /// Last update timestamp
@@ -48,6 +54,7 @@ impl From<Environment> for EnvironmentResponse {
             external_id: env.external_id,
             name: env.name,
             description: env.description,
+            is_public: env.is_public,
             created_at: env.created_at,
             updated_at: env.updated_at,
         }

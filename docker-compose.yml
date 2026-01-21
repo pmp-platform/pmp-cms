@@ -20,6 +20,8 @@ services:
       - postgres
       - test
       - integration
+      - migrate
+      - seed
 
   postgres-test:
     image: postgres:15-alpine
@@ -102,6 +104,39 @@ services:
       - load-tests
     # Default command runs quick test
     command: ["run", "/tests/quick-test.js"]
+
+  # Database migration runner
+  dbmate:
+    image: amacneil/dbmate:2.28.0
+    container_name: pmp-cms-dbmate
+    environment:
+      DATABASE_URL: postgres://pmp:pmp_secret@postgres:5432/pmp_cms?sslmode=disable
+    volumes:
+      - ./migrations:/db/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - migrate
+      - seed
+    command: ["--no-dump-schema", "up"]
+
+  # Database seed runner (depends on migrations)
+  dbmate-seed:
+    image: amacneil/dbmate:2.28.0
+    container_name: pmp-cms-dbmate-seed
+    environment:
+      DATABASE_URL: postgres://pmp:pmp_secret@postgres:5432/pmp_cms?sslmode=disable
+      DBMATE_MIGRATIONS_DIR: /db/seeds
+      DBMATE_MIGRATIONS_TABLE: schema_seeds
+    volumes:
+      - ./db/seeds:/db/seeds
+    depends_on:
+      dbmate:
+        condition: service_completed_successfully
+    profiles:
+      - seed
+    command: ["--no-dump-schema", "up"]
 
 volumes:
   pmp_postgres_data:

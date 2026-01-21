@@ -169,7 +169,7 @@ Content-Type: application/json
         "title": "Invalid"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # ==================== CATEGORY TRANSLATIONS ====================

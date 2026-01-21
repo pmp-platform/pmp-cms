@@ -40,7 +40,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, error_type) = match &self {
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
-            AppError::Validation(_) => (StatusCode::BAD_REQUEST, "validation_error"),
+            AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
             AppError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "unauthorized"),
             AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),

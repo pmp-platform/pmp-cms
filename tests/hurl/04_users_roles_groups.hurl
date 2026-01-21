@@ -151,7 +151,7 @@ Content-Type: application/json
     "password": "ValidPass123",
     "name": "Invalid User"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Create user with weak password fails
@@ -162,7 +162,7 @@ Content-Type: application/json
     "password": "weak",
     "name": "Weak Password User"
 }
-HTTP 400
+HTTP 422
 
 
 # Note: Duplicate user test removed - needs storage-level uniqueness enforcement

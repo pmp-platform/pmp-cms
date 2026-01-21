@@ -171,6 +171,8 @@ pub struct CreateEntityRequest {
     pub tag_ids: Option<Vec<Uuid>>,
     /// Attachment IDs to link to this entity
     pub attachment_ids: Option<Vec<Uuid>>,
+    /// Namespace IDs or external_ids this entity belongs to
+    pub namespace_ids: Option<Vec<String>>,
     /// Environment IDs
     pub environment_ids: Option<Vec<Uuid>>,
     /// Scheduled publish time - when content should become visible
@@ -193,6 +195,8 @@ pub struct UpdateEntityRequest {
     pub tag_ids: Option<Vec<Uuid>>,
     /// New attachment IDs
     pub attachment_ids: Option<Vec<Uuid>>,
+    /// New namespace IDs or external_ids
+    pub namespace_ids: Option<Vec<String>>,
     /// New environment IDs
     pub environment_ids: Option<Vec<Uuid>>,
     /// New scheduled publish time
@@ -209,6 +213,8 @@ pub struct EntityResponse {
     pub external_id: String,
     /// Entity type ID
     pub entity_type_id: Uuid,
+    /// Namespace IDs
+    pub namespace_ids: Vec<Uuid>,
     /// Current version number
     pub version: u32,
     /// Version UUID
@@ -254,6 +260,7 @@ impl EntityResponse {
             id: base.id,
             external_id: base.external_id.clone(),
             entity_type_id: base.entity_type_id,
+            namespace_ids: base.namespace_ids.clone(),
             version: version.version,
             version_id: version.id,
             data: version.data.clone(),
@@ -403,6 +410,10 @@ pub struct EntityListParams {
     pub category_ids: Option<String>,
     /// Filter by category external IDs (comma-separated)
     pub category_external_ids: Option<String>,
+    /// Filter by namespace ID (UUID)
+    pub namespace_id: Option<Uuid>,
+    /// Filter by namespace external ID
+    pub namespace: Option<String>,
     /// Filter by environment ID
     pub environment_id: Option<Uuid>,
     /// Full-text search query - searches across external_id and data fields

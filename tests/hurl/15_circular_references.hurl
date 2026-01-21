@@ -60,7 +60,7 @@ Content-Type: application/json
     "name": "Root Group",
     "parent_id": "{{grandchild_group_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Attempt to set root group's parent to child (creates cycle)
@@ -70,7 +70,7 @@ Content-Type: application/json
     "name": "Root Group",
     "parent_id": "{{child_group_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Attempt to set child group's parent to grandchild (creates cycle)
@@ -80,7 +80,7 @@ Content-Type: application/json
     "name": "Child Group",
     "parent_id": "{{grandchild_group_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Attempt to set group as its own parent (self-reference)
@@ -90,7 +90,7 @@ Content-Type: application/json
     "name": "Root Group",
     "parent_id": "{{root_group_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Valid parent change should work (no cycle)
@@ -164,7 +164,7 @@ Content-Type: application/json
     "name": "Root Category",
     "parent_id": "{{grandchild_category_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Attempt to set category as its own parent
@@ -174,7 +174,7 @@ Content-Type: application/json
     "name": "Child Category",
     "parent_id": "{{child_category_id}}"
 }
-HTTP 400
+HTTP 422
 
 
 # ==================== CLEANUP ====================

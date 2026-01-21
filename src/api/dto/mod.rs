@@ -3,6 +3,8 @@ mod auth;
 mod category;
 mod entity;
 mod environment;
+mod job;
+mod namespace;
 mod pagination;
 mod role;
 mod tag;
@@ -10,6 +12,7 @@ mod tenant;
 mod translation;
 mod user;
 mod user_group;
+mod view;
 mod workflow;
 
 pub use attachment::{
@@ -29,6 +32,11 @@ pub use entity::{
     UpdateEntityTypeRequest,
 };
 pub use environment::{CreateEnvironmentRequest, EnvironmentResponse, UpdateEnvironmentRequest};
+pub use job::{
+    parse_job_status, parse_job_type, CreateJobRequest, JobListParams, JobListResponse,
+    JobResponse, JobStatsResponse,
+};
+pub use namespace::{CreateNamespaceRequest, NamespaceResponse, UpdateNamespaceRequest};
 pub use pagination::{PaginatedResponse, PaginationParams};
 pub use role::{CreateRoleRequest, ResourcePermissionsDto, RoleResponse, UpdateRoleRequest};
 pub use tag::{CreateTagRequest, TagAutocompleteParams, TagResponse, UpdateTagRequest};
@@ -41,6 +49,12 @@ pub use translation::{
 };
 pub use user::{CreateUserRequest, UpdateUserRequest, UserResponse};
 pub use user_group::{CreateUserGroupRequest, UpdateUserGroupRequest, UserGroupResponse};
+pub use view::{
+    CreateViewFieldRequest, CreateViewRequest, CreateViewTriggerRequest, EventTriggerConfigDto,
+    RegenerateViewRequest, ScheduleTriggerConfigDto, UpdateViewFieldRequest, UpdateViewRequest,
+    UpdateViewTriggerRequest, ViewFieldQueryDto, ViewFieldResponse, ViewListParams,
+    ViewOutputResponse, ViewResponse, ViewTriggerResponse,
+};
 pub use workflow::{
     AvailableTransition, AvailableTransitionsResponse, CreateWorkflowRequest,
     TransitionEntityRequest, UpdateWorkflowRequest, WorkflowHistoryResponse, WorkflowResponse,

@@ -58,9 +58,10 @@ if [ -n "$TEST_FILE" ]; then
         --variable "base_url=http://app:3000" \
         "/tests/$TEST_FILE"
 else
-    # Run all tests in order
+    # Run all tests sequentially (--jobs 1) to avoid race conditions
     docker compose --profile integration run --rm hurl \
         --test \
+        --jobs 1 \
         --glob "**/*.hurl" \
         --variable "base_url=http://app:3000"
 fi

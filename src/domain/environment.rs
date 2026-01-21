@@ -10,6 +10,9 @@ pub struct Environment {
     pub name: String,
     pub description: Option<String>,
     pub storage_id: Option<String>,
+    /// Whether this environment's content is publicly accessible without authentication
+    #[serde(default)]
+    pub is_public: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -25,6 +28,7 @@ impl Environment {
             name,
             description: None,
             storage_id: None,
+            is_public: false,
             created_at: now,
             updated_at: now,
         }

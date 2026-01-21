@@ -5,6 +5,7 @@ use crate::error::{AppError, AppResult};
 use super::traits::{FileStorage, Storage};
 
 /// Registry for managing multiple storage backends
+#[derive(Clone)]
 pub struct StorageRegistry {
     storages: HashMap<String, Arc<dyn Storage>>,
     file_storages: HashMap<String, Arc<dyn FileStorage>>,

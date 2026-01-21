@@ -4,11 +4,15 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand};
 use pmp_cms::{
     api::create_router,
+    backup::{BackupImporter, ConflictResolution, ExportFormat, ExportOptions, Exporter, ImportOptions},
     cache::{CacheRegistry, InMemoryCache},
     config::Config,
+    domain::JobType,
     import::Importer,
+    job::{ExecutorOptions, JobExecutor},
     scheduler::{Scheduler, SchedulerOptions},
     storage::{load_or_default, MigrationOptions, StorageMigration, StorageResolver},
+    view_scheduler::{ViewScheduler, ViewSchedulerOptions},
     AppState,
 };
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
@@ -72,6 +76,76 @@ enum Commands {
         #[arg(long, default_value = "false")]
         dry_run: bool,
     },
+    /// Run the view scheduler to process scheduled view regenerations
+    ViewScheduler {
+        /// Only process views for this tenant (external_id)
+        #[arg(long)]
+        tenant: Option<String>,
+        /// Number of views to process per batch
+        #[arg(long, default_value = "100")]
+        batch_size: usize,
+        /// Dry run - show what would be changed without writing
+        #[arg(long, default_value = "false")]
+        dry_run: bool,
+    },
+    /// Export tenant data to a backup file
+    Export {
+        /// Tenant external_id to export
+        tenant: String,
+        /// Output file path
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Output format (json, yaml, zip)
+        #[arg(long, default_value = "zip")]
+        format: String,
+        /// Include binary attachment files
+        #[arg(long, default_value = "false")]
+        attachments: bool,
+        /// Include audit logs
+        #[arg(long, default_value = "false")]
+        audit_logs: bool,
+        /// Filter export by namespace external_ids (comma-separated)
+        #[arg(long)]
+        namespaces: Option<String>,
+        /// Use legacy V1 backup format instead of V2
+        #[arg(long, default_value = "false")]
+        legacy_format: bool,
+    },
+    /// Restore tenant data from a backup file
+    Restore {
+        /// Backup file path
+        path: PathBuf,
+        /// Target tenant external_id (optional, uses backup's tenant if not specified)
+        #[arg(long)]
+        tenant: Option<String>,
+        /// Conflict resolution (skip, overwrite, fail)
+        #[arg(long, default_value = "skip")]
+        conflict: String,
+        /// Dry run - show what would be changed without writing
+        #[arg(long, default_value = "false")]
+        dry_run: bool,
+        /// Filter import by namespace external_ids (comma-separated)
+        #[arg(long)]
+        namespaces: Option<String>,
+    },
+    /// Run the background job worker to process queued jobs
+    JobWorker {
+        /// Only process jobs for this tenant (external_id)
+        #[arg(long)]
+        tenant: Option<String>,
+        /// Number of jobs to process per batch
+        #[arg(long, default_value = "10")]
+        batch_size: usize,
+        /// Poll interval in seconds (for daemon mode)
+        #[arg(long, default_value = "5")]
+        poll_interval: u64,
+        /// Run once then exit (default: daemon mode)
+        #[arg(long, default_value = "false")]
+        once: bool,
+        /// Only process specific job types (comma-separated: backup,restore,content_scheduler,view_scheduler)
+        #[arg(long)]
+        job_types: Option<String>,
+    },
 }
 
 #[tokio::main]
@@ -100,6 +174,46 @@ async fn main() {
             batch_size,
             dry_run,
         } => run_scheduler(storage_config_path, tenant, batch_size, dry_run).await,
+        Commands::ViewScheduler {
+            tenant,
+            batch_size,
+            dry_run,
+        } => run_view_scheduler(storage_config_path, tenant, batch_size, dry_run).await,
+        Commands::Export {
+            tenant,
+            output,
+            format,
+            attachments,
+            audit_logs,
+            namespaces,
+            legacy_format,
+        } => {
+            run_export(
+                storage_config_path,
+                tenant,
+                output,
+                format,
+                attachments,
+                audit_logs,
+                namespaces,
+                legacy_format,
+            )
+            .await
+        }
+        Commands::Restore {
+            path,
+            tenant,
+            conflict,
+            dry_run,
+            namespaces,
+        } => run_restore(storage_config_path, path, tenant, conflict, dry_run, namespaces).await,
+        Commands::JobWorker {
+            tenant,
+            batch_size,
+            poll_interval,
+            once,
+            job_types,
+        } => run_job_worker(storage_config_path, tenant, batch_size, poll_interval, once, job_types).await,
     }
 }
 
@@ -225,6 +339,231 @@ async fn run_scheduler(
         }
         Err(e) => {
             eprintln!("Scheduler failed: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_view_scheduler(
+    storage_config_path: Option<String>,
+    tenant: Option<String>,
+    batch_size: usize,
+    dry_run: bool,
+) {
+    let config = Config::from_env();
+    let storage = setup_storage(storage_config_path.or(config.storage_config)).await;
+
+    // Resolve tenant external_id to tenant_id if provided
+    let tenant_id = if let Some(tenant_external_id) = tenant {
+        match resolve_tenant_id(&storage, &tenant_external_id).await {
+            Some(id) => Some(id),
+            None => {
+                eprintln!("Tenant '{}' not found", tenant_external_id);
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
+
+    let options = ViewSchedulerOptions {
+        tenant_id,
+        batch_size,
+        dry_run,
+    };
+
+    let scheduler = ViewScheduler::new(&storage, options);
+
+    match scheduler.run().await {
+        Ok(stats) => {
+            println!("{}", stats);
+
+            if dry_run {
+                println!("\nThis was a dry run. No changes were actually made.");
+            }
+        }
+        Err(e) => {
+            eprintln!("View scheduler failed: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_export(
+    storage_config_path: Option<String>,
+    tenant: String,
+    output: PathBuf,
+    format: String,
+    attachments: bool,
+    audit_logs: bool,
+    namespaces: Option<String>,
+    legacy_format: bool,
+) {
+    let config = Config::from_env();
+    let storage = setup_storage(storage_config_path.or(config.storage_config)).await;
+
+    let export_format = match format.parse::<ExportFormat>() {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("Invalid format: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    let namespace_filter = namespaces.map(|ns| {
+        ns.split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<String>>()
+    });
+
+    let options = ExportOptions {
+        format: export_format,
+        include_attachments: attachments,
+        include_audit_logs: audit_logs,
+        collections: None,
+        namespaces: namespace_filter,
+        legacy_format,
+    };
+
+    let exporter = match Exporter::new(&storage) {
+        Ok(e) => e,
+        Err(e) => {
+            eprintln!("Failed to create exporter: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    println!("Exporting tenant '{}' to {:?}...", tenant, output);
+
+    match exporter.export_to_file(&tenant, &output, &options).await {
+        Ok(stats) => {
+            println!("{}", stats);
+        }
+        Err(e) => {
+            eprintln!("Export failed: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_restore(
+    storage_config_path: Option<String>,
+    path: PathBuf,
+    tenant: Option<String>,
+    conflict: String,
+    dry_run: bool,
+    namespaces: Option<String>,
+) {
+    let config = Config::from_env();
+    let storage = setup_storage(storage_config_path.or(config.storage_config)).await;
+
+    let conflict_resolution = match conflict.parse::<ConflictResolution>() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("Invalid conflict resolution: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    let namespace_filter = namespaces.map(|ns| {
+        ns.split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<String>>()
+    });
+
+    let options = ImportOptions {
+        conflict_resolution,
+        dry_run,
+        collections: None,
+        namespaces: namespace_filter,
+    };
+
+    let importer = match BackupImporter::new(&storage) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("Failed to create importer: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    if dry_run {
+        println!("Dry run mode - no data will be written");
+    }
+
+    println!("Restoring from {:?}...", path);
+
+    match importer
+        .import_from_file(&path, tenant.as_deref(), &options)
+        .await
+    {
+        Ok(stats) => {
+            println!("{}", stats);
+
+            if dry_run {
+                println!("\nThis was a dry run. No data was actually restored.");
+            }
+        }
+        Err(e) => {
+            eprintln!("Restore failed: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_job_worker(
+    storage_config_path: Option<String>,
+    tenant: Option<String>,
+    batch_size: usize,
+    poll_interval: u64,
+    once: bool,
+    job_types: Option<String>,
+) {
+    let config = Config::from_env();
+    let storage = setup_storage(storage_config_path.or(config.storage_config)).await;
+
+    // Parse job types filter
+    let job_types_filter = job_types.map(|s| {
+        s.split(',')
+            .filter_map(|t| t.trim().parse::<JobType>().ok())
+            .collect::<Vec<_>>()
+    });
+
+    let options = ExecutorOptions {
+        batch_size,
+        poll_interval,
+        job_types: job_types_filter,
+        tenant_external_id: tenant.clone(),
+    };
+
+    let executor = JobExecutor::new(&storage, options);
+
+    if once {
+        println!("Running job worker (single run)...");
+
+        if let Some(ref t) = tenant {
+            println!("Filtering by tenant: {}", t);
+        }
+
+        match executor.run_once().await {
+            Ok(stats) => {
+                println!("{}", stats);
+            }
+            Err(e) => {
+                eprintln!("Job worker failed: {}", e);
+                std::process::exit(1);
+            }
+        }
+    } else {
+        println!("Starting job worker daemon (poll interval: {}s)...", poll_interval);
+
+        if let Some(ref t) = tenant {
+            println!("Filtering by tenant: {}", t);
+        }
+
+        if let Err(e) = executor.run().await {
+            eprintln!("Job worker failed: {}", e);
             std::process::exit(1);
         }
     }

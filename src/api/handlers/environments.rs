@@ -115,6 +115,10 @@ pub async fn create_environment(
 
     environment.description = req.description;
 
+    if let Some(is_public) = req.is_public {
+        environment.is_public = is_public;
+    }
+
     storage
         .create_typed(Environment::collection_name(), environment.id, &environment)
         .await?;
@@ -153,6 +157,10 @@ pub async fn update_environment(
 
     if let Some(description) = req.description {
         environment.description = Some(description);
+    }
+
+    if let Some(is_public) = req.is_public {
+        environment.is_public = is_public;
     }
 
     environment.updated_at = Utc::now();

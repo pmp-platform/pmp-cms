@@ -10,6 +10,7 @@ use axum::{
 use chrono::Utc;
 use uuid::Uuid;
 
+use super::namespaces::resolve_namespace_ids;
 use super::paths::{TenantPath, TenantResourcePath};
 use crate::{
     api::dto::{
@@ -17,7 +18,7 @@ use crate::{
         CreateAttachmentTypeRequest, PaginatedResponse, PaginationParams, UpdateAttachmentRequest,
         UpdateAttachmentTypeRequest,
     },
-    domain::{Attachment, AttachmentType, Tenant},
+    domain::{Attachment, AttachmentType, Namespace, Tenant},
     error::{AppError, AppResult},
     storage::{QueryParams, StorageExt},
     validation::validate_external_id,
@@ -263,6 +264,27 @@ pub async fn list_attachments(
         attachments.retain(|a| a.mime_type.starts_with(mime_prefix));
     }
 
+    // Filter by namespace ID
+    if let Some(namespace_id) = params.namespace_id {
+        attachments.retain(|a| a.namespace_ids.contains(&namespace_id));
+    }
+
+    // Filter by namespace external_id
+    if let Some(ref namespace_ext) = params.namespace {
+        let namespaces: Vec<Namespace> = storage
+            .list_typed(Namespace::collection_name(), &QueryParams::default())
+            .await?;
+
+        if let Some(ns) = namespaces
+            .into_iter()
+            .find(|ns| ns.external_id == *namespace_ext && ns.tenant_id == tenant_id)
+        {
+            attachments.retain(|a| a.namespace_ids.contains(&ns.id));
+        } else {
+            attachments.clear();
+        }
+    }
+
     let total = attachments.len();
     let offset = params.offset();
     let limit = params.limit();
@@ -477,6 +499,11 @@ pub async fn update_attachment(
     if let Some(ref ext_id) = req.external_id {
         validate_external_id(ext_id)?;
         attachment.external_id = ext_id.clone();
+    }
+
+    // Resolve and update namespace_ids
+    if let Some(ref ns_ids) = req.namespace_ids {
+        attachment.namespace_ids = resolve_namespace_ids(&state, tenant_id, ns_ids).await?;
     }
 
     if let Some(metadata) = req.metadata {

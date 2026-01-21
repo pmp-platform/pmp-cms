@@ -28,6 +28,11 @@ pub enum Resource {
     EntityTypes,
     Entities,
     Workflows,
+    Attachments,
+    AttachmentTypes,
+    Translations,
+    Storages,
+    Caches,
 }
 
 impl Resource {
@@ -43,6 +48,11 @@ impl Resource {
             Resource::EntityTypes => "entity_types",
             Resource::Entities => "entities",
             Resource::Workflows => "workflows",
+            Resource::Attachments => "attachments",
+            Resource::AttachmentTypes => "attachment_types",
+            Resource::Translations => "translations",
+            Resource::Storages => "storages",
+            Resource::Caches => "caches",
         }
     }
 }

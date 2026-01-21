@@ -1,6 +1,8 @@
 -- Performance Indexes Migration
 -- Adds indexes for common query patterns
 
+-- migrate:up
+
 -- Composite index for tenant + collection queries (most common pattern)
 CREATE INDEX IF NOT EXISTS idx_storage_data_tenant_collection
     ON storage_data(collection, (data->>'tenant_id'));

@@ -170,7 +170,7 @@ jsonpath "$.metadata.author" == "Test Suite"
 POST {{base_url}}/api/v1/tenants/att-test-tenant/attachments/upload/{{image_type_id}}
 [MultipartFormData]
 file: file,fixtures/test.txt; text/plain
-HTTP 400
+HTTP 422
 
 
 # Test: Upload a JSON file to text type

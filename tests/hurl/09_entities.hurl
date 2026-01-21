@@ -369,7 +369,7 @@ Content-Type: application/json
     "publish_at": "2030-12-31T00:00:00Z",
     "unpublish_at": "2030-01-01T00:00:00Z"
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Bulk schedule
@@ -479,7 +479,7 @@ Content-Type: application/json
         "author": "Missing required fields"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # Test: Create entity with non-existent entity type fails (400 validation error)
@@ -493,7 +493,7 @@ Content-Type: application/json
         "content": "Test"
     }
 }
-HTTP 400
+HTTP 422
 
 
 # ==================== CLEANUP ====================
